@@ -727,7 +727,7 @@ function acceptUpperMoonBloodOffer(){
  $('upperMoonOfferModal').classList.remove('open');paused=false;updatePortraitLook();buildForms();setAreaLabel();
  log(hunterName()+' aceitou o sangue de '+offer.name+' após ser derrotado e tornou-se um oni. A Seleção Final foi abandonada; a trilha demoníaca começou.');toast('Você se tornou um Oni · sangue de '+offer.name);updateUI();
 }
-function resetCareerAfterDeath(reason){localStorage.removeItem('kimetsuSave');localStorage.removeItem('kimetsuPendingOrigin');toast(reason||'A jornada terminou. Uma nova vida começa do zero.');setTimeout(()=>location.reload(),350);}
+function resetCareerAfterDeath(reason){localStorage.removeItem('kimetsuSave');localStorage.removeItem('kimetsuPendingOrigin');toast(reason||'A jornada terminou. Uma nova vida começa do zero.');setTimeout(()=>location.reload(),1800);}
 function refuseUpperMoonBloodOffer(){
  const offer=player.pendingUpperMoonOffer;$('upperMoonOfferModal').classList.remove('open');paused=false;
  log(hunterName()+' recusou o sangue de '+(offer?.name||'uma Lua Superior')+'. A jornada foi encerrada. Todo o progresso foi perdido.');
