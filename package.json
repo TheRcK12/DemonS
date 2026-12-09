@@ -1,0 +1,16 @@
+{
+  "name": "destino-dos-cacadores-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor cooperativo online para Kimetsu no Yaiba: Destino dos Caçadores",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js"
+  },
+  "dependencies": {
+    "socket.io": "4.8.4"
+  }
+}
