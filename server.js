@@ -16,6 +16,7 @@ const AREAS = new Set(["forest", "house", "cave", "isolated", "village", "mounta
 const SWORD_MOTIONS = new Set(["horizontal", "vertical", "rising", "falling", "overhead", "thrust", "reverse", "double", "hook", "crescent", "spin", "wave", "figure8"]);
 const rooms = new Map();
 const sockets = new Map();
+let globalCooldownBypass = false;
 
 // A versão global de reset precisa ficar em um Railway Volume montado em /data.
 const SAVE_RESET_FILE = process.env.SAVE_RESET_FILE || "/data/save-reset.json";
@@ -164,6 +165,7 @@ function addToRoom(socket, room, rawState, ack) {
 io.on("connection", (socket) => {
   socket.data.roomCode = null;
   socket.emit("save:epoch", { epoch: saveResetEpoch });
+  if (globalCooldownBypass) socket.emit("cooldown:global-unlock", { enabled: true });
   socket.on("admin:reset-players", (payload, ack) => {
     const now = Date.now();
     if (now - (socket.data.lastAdminResetAttempt || 0) > 60000) socket.data.adminResetAttempts = 0;
@@ -186,6 +188,16 @@ io.on("connection", (socket) => {
     }
     io.emit("save:epoch", { epoch: saveResetEpoch });
     ack?.({ ok: true, epoch: saveResetEpoch });
+  });
+  socket.on("cooldown:global-unlock", (payload, ack) => {
+    const now = Date.now();
+    if (now - (socket.data.lastGlobalCooldownUnlock || 0) < 5000) return ack?.({ ok: false, error: "Aguarde antes de repetir o comando." });
+    socket.data.lastGlobalCooldownUnlock = now;
+    if (globalCooldownBypass) return ack?.({ ok: true, alreadyEnabled: true });
+    globalCooldownBypass = true;
+    io.emit("cooldown:global-unlock", { enabled: true, activatedAt: now });
+    console.log("Cooldown global desativado por comando secreto.");
+    ack?.({ ok: true });
   });
   socket.on("room:create", (payload, ack) => {
     const room = { code: createCode(), hostId: socket.id, players: new Map(), world: null, createdAt: Date.now() };
