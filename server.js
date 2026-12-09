@@ -17,6 +17,24 @@ const SWORD_MOTIONS = new Set(["horizontal", "vertical", "rising", "falling", "o
 const rooms = new Map();
 const sockets = new Map();
 
+// A versão global de reset precisa ficar em um Railway Volume montado em /data.
+const SAVE_RESET_FILE = process.env.SAVE_RESET_FILE || "/data/save-reset.json";
+let saveResetEpoch = 1;
+function persistSaveResetEpoch() {
+  const dir = path.dirname(SAVE_RESET_FILE);
+  fs.mkdirSync(dir, { recursive: true });
+  const temp = SAVE_RESET_FILE + ".tmp-" + process.pid;
+  fs.writeFileSync(temp, JSON.stringify({ epoch: saveResetEpoch, updatedAt: new Date().toISOString() }), "utf8");
+  fs.renameSync(temp, SAVE_RESET_FILE);
+}
+try {
+  const stored = JSON.parse(fs.readFileSync(SAVE_RESET_FILE, "utf8"));
+  if (Number.isSafeInteger(stored.epoch) && stored.epoch >= 1) saveResetEpoch = stored.epoch;
+} catch (err) {
+  if (err.code !== "ENOENT") throw err;
+  persistSaveResetEpoch();
+}
+
 function json(res, status, body) {
   const data = Buffer.from(JSON.stringify(body));
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": data.length, "cache-control": "no-store" });
@@ -145,6 +163,30 @@ function addToRoom(socket, room, rawState, ack) {
 
 io.on("connection", (socket) => {
   socket.data.roomCode = null;
+  socket.emit("save:epoch", { epoch: saveResetEpoch });
+  socket.on("admin:reset-players", (payload, ack) => {
+    const now = Date.now();
+    if (now - (socket.data.lastAdminResetAttempt || 0) > 60000) socket.data.adminResetAttempts = 0;
+    socket.data.lastAdminResetAttempt = now;
+    socket.data.adminResetAttempts = (socket.data.adminResetAttempts || 0) + 1;
+    if (socket.data.adminResetAttempts > 5) return ack?.({ ok: false, error: "Muitas tentativas. Aguarde um minuto." });
+    const expected = Buffer.from(String(process.env.ADMIN_RESET_CODE || ""));
+    const supplied = Buffer.from(String(payload?.code || ""));
+    if (expected.length < 12) return ack?.({ ok: false, error: "O código administrativo ainda não foi configurado no Railway." });
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+      return ack?.({ ok: false, error: "Código administrativo incorreto." });
+    }
+    saveResetEpoch += 1;
+    try {
+      persistSaveResetEpoch();
+    } catch (err) {
+      saveResetEpoch -= 1;
+      console.error("Falha ao persistir o reset global:", err);
+      return ack?.({ ok: false, error: "Não foi possível gravar o reset global. Verifique o Volume /data no Railway." });
+    }
+    io.emit("save:epoch", { epoch: saveResetEpoch });
+    ack?.({ ok: true, epoch: saveResetEpoch });
+  });
   socket.on("room:create", (payload, ack) => {
     const room = { code: createCode(), hostId: socket.id, players: new Map(), world: null, createdAt: Date.now() };
     rooms.set(room.code, room);
