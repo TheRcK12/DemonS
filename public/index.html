@@ -574,7 +574,7 @@ function canMobileInteract(){
   if(gates.some(g=>dist(player,g)<100))return true;
   if(dist(player,{x:255,y:535})<48||dist(player,{x:465,y:535})<48)return true;
  }else if(area==='house'){
-  if(dist(player,{x:965,y:1050})<125||dist(player,{x:680,y:590})<82||dist(player,{x:1250,y:590})<82||dist(player,{x:965,y:790})<62)return true;
+  if(dist(player,{x:965,y:1050})<125||dist(player,{x:680,y:590})<82||dist(player,{x:965,y:590})<82||dist(player,{x:1250,y:590})<82||dist(player,{x:965,y:790})<62)return true;
  }else if(area==='cave'){
   if(dist(player,{x:70,y:300})<75)return true;
  }else{
@@ -1028,6 +1028,13 @@ function interact(){
  if(area==='forest'&&dist(player,{x:360,y:435})<105){enterTrainingHouse();return;}
  if(area==='house'){
   if(dist(player,{x:965,y:1050})<125){leaveTrainingHouse();return;}
+  if(dist(player,{x:965,y:590})<82){
+   const maxHp=Number(player.maxHp)||100;
+   if(player.hp>=maxHp-0.5){toast('A médica examinou você. Seus ferimentos já estão tratados.');return;}
+   const recovered=Math.ceil(maxHp-player.hp);player.hp=maxHp;
+   log('A médica da Corporação tratou '+hunterName()+' e recuperou '+recovered+' pontos de vida.');
+   toast('Tratamento concluído · vida totalmente restaurada');updateUI();return;
+  }
   if(dist(player,{x:680,y:590})<82){if(player.breathingId==='moon'){toast('Kokushibo não treina nesta casa. Encontre-o durante uma aparição rara.');return;}const mentor=currentBreathTrainer();if(player.storyStage==='training'){storyTrainerOpen('breath');return;}if(mission&&mission.active&&mission.type==='talk'&&mission.target===mentor.name){talkToMissionNpc(mentor.name,mentor.name+' confirma que os rastros recentes exigem atenção. Ele entrega as orientações da patrulha a '+hunterName()+'.');return;}openTrainer(mentor.name,mentor.description,'forms');return;}
   if(dist(player,{x:1250,y:590})<82){if(player.storyStage==='training'){storyTrainerOpen('survival');return;}if(mission&&mission.active&&mission.type==='talk'&&mission.target==='Takeshi Mori'){talkToMissionNpc('Takeshi Mori','Takeshi confirma o recebimento dos suprimentos e alerta '+hunterName()+' sobre uma rota segura para atravessar a mata.');return;}openTrainer('Takeshi Mori','Instrutor de sobrevivência. Ele ensina leitura de rastros, esquiva e controle de fôlego.','survival');return;}
   if(dist(player,{x:965,y:790})<62){if(player.st<12){toast('Fôlego insuficiente para treinar');return;}player.st-=12;player.training++;player.strength+=.08;player.control+=.08;gainMastery(.55,'prática no dojô');gainXP(2,'prática no dojô');log(player.fullName+' praticou cortes no boneco dentro do dojô. Repetição '+player.training+'.');if(player.storyStage==='training'&&player.storyTrainingStep===2&&player.storyTaskType==='assessment'&&player.storyTaskState==='active'){addStoryTrainingProgress('assessment');}else toast('Prática concluída · técnica aprimorada');updateUI();return;}
@@ -1235,6 +1242,16 @@ function drawFlower(x,y){px(x-2,y+2,4,9,'#397d48');px(x-5,y,4,4,'#e65b55');px(x+
 function drawNPCBase(x,y,kind){
  ellipse(x,y+22,18,6,'#183c34aa');
  // O treinador dinâmico tem silhueta pixelada própria, com uniforme e cabelo identificados pela respiração.
+ if(kind==='Doctor'){
+  // Médica da Corporação: uniforme claro, avental, faixa e bolsa de primeiros socorros.
+  px(x-10,y+8,8,12,'#30333a');px(x+2,y+8,8,12,'#30333a');px(x-11,y+18,10,4,'#c5a17a');px(x+1,y+18,10,4,'#c5a17a');
+  px(x-16,y-10,32,23,'#eee9dc');px(x-20,y-8,8,23,'#d5e2df');px(x+12,y-8,8,23,'#d5e2df');px(x-6,y-8,12,20,'#6f9b9b');px(x-14,y-17,28,9,'#f7f3e8');
+  px(x-10,y-29,20,14,'#e4b99b');px(x-13,y-34,26,10,'#302c35');px(x-15,y-27,6,12,'#302c35');px(x+9,y-27,6,12,'#302c35');
+  px(x-8,y-22,4,4,'#292525');px(x+4,y-22,4,4,'#292525');px(x-3,y-15,7,2,'#a45e57');
+  px(x-5,y-5,10,11,'#f7f3e8');px(x-2,y-3,4,7,'#b84e50');px(x-4,y-1,8,3,'#b84e50');
+  px(x+17,y+1,9,12,'#8b6548');px(x+19,y+3,5,5,'#e8d9b7');
+  return;
+ }
  if(kind==='BreathTrainer'){
   const t=currentBreathTrainer(),a=t.look;
   px(x-10,y+8,8,12,'#292a31');px(x+2,y+8,8,12,'#292a31');px(x-11,y+18,10,4,'#c5a17a');px(x+1,y+18,10,4,'#c5a17a');
@@ -1894,8 +1911,8 @@ function drawTrainingHouseInterior(){
  // Saída voltada para a trilha, com placas de madeira.
  ctx.fillStyle='#1b201e';ctx.fillRect(820,1025,295,60);ctx.fillStyle='#b28c5e';ctx.fillRect(820,1018,295,9);ctx.fillStyle='#f5e7c8';ctx.font='bold 17px Georgia';ctx.textAlign='center';ctx.fillText('SAÍDA PARA MONTE AOKIRI',967,1002);
  // O primeiro instrutor muda de acordo com a afinidade sorteada.
- const mentor=currentBreathTrainer();drawNPC(680,590,'BreathTrainer');drawNPC(1250,590,'Takeshi');drawDummy(965,790);
- ctx.fillStyle='#fff1d0';ctx.textAlign='center';ctx.font='bold 15px Georgia';ctx.fillText(mentor.name.toUpperCase(),680,535);ctx.font='bold 11px Georgia';ctx.fillText(mentor.title.toUpperCase(),680,551);ctx.font='bold 17px Georgia';ctx.fillText('TAKESHI MORI',1250,535);ctx.font='bold 11px Georgia';ctx.fillText('SOBREVIVÊNCIA',1250,551);ctx.font='bold 17px Georgia';ctx.fillText('E · TREINAR',965,745);
+ const mentor=currentBreathTrainer();drawNPC(680,590,'BreathTrainer');drawNPC(965,590,'Doctor');drawNPC(1250,590,'Takeshi');drawDummy(965,790);
+ ctx.fillStyle='#fff1d0';ctx.textAlign='center';ctx.font='bold 15px Georgia';ctx.fillText(mentor.name.toUpperCase(),680,535);ctx.font='bold 11px Georgia';ctx.fillText(mentor.title.toUpperCase(),680,551);ctx.font='bold 17px Georgia';ctx.fillText('MÉDICA DA CORPORAÇÃO',965,535);ctx.font='bold 11px Georgia';ctx.fillText('TRATAMENTO · RECUPERAÇÃO',965,551);ctx.font='bold 17px Georgia';ctx.fillText('TAKESHI MORI',1250,535);ctx.font='bold 11px Georgia';ctx.fillText('SOBREVIVÊNCIA',1250,551);ctx.font='bold 17px Georgia';ctx.fillText('E · TREINAR',965,745);
  ctx.textAlign='left';
 }
 
