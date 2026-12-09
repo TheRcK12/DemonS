@@ -323,7 +323,7 @@ let player={x:570,y:455,hp:100,st:100,maxHp:100,maxSt:100,dir:1,faceX:1,faceY:0,
 // O relógio avança 1,25 minuto de jogo por segundo real. Missões são sorteadas, não agendadas.
 // Nova temporada: invalida saves locais antigos uma única vez em cada navegador.
 const SAVE_SEASON_VERSION='2';
-if(localStorage.getItem('kimetsuSeasonReset')!==SAVE_SEASON_VERSION){localStorage.removeItem('kimetsuSave_v2');localStorage.removeItem('kimetsuPendingOrigin');localStorage.removeItem('kimetsuSave_v2');localStorage.setItem('kimetsuSeasonReset',SAVE_SEASON_VERSION);}
+if(localStorage.getItem('kimetsuSeasonReset')!==SAVE_SEASON_VERSION){localStorage.removeItem('kimetsuSave');localStorage.removeItem('kimetsuSave_v2');localStorage.removeItem('kimetsuPendingOrigin');localStorage.setItem('kimetsuSeasonReset',SAVE_SEASON_VERSION);}
 const WORLD_TIME_SPEED=1.25;
 const MISSION_ROLL_INTERVAL_GAME_MINUTES=18.75; // mantém uma rodada a cada 15 segundos reais.
 const MISSION_CHANCE_DAY=0.18, MISSION_CHANCE_NIGHT=0.28; // probabilidade por rodada.
