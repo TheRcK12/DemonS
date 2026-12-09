@@ -958,13 +958,13 @@ function dispatchMission(){
   const dest=cityId,cityName=dest==='isolated'?'Kisaragi':'Mizunoe';
   next={type:'conversion',title:'O sangue que transforma · '+cityName,description:'Um oni está usando o caos para transformar moradores em demônios. Viaje até '+cityName+', identifique e elimine o Oni conversor antes que complete o ritual. Se a transformação terminar, o recém-criado oni também precisará ser derrotado. Depois, resgate os sobreviventes.',target:cityName,destinationArea:dest,x:1040,y:520,portalX:1840,portalY:380,goal:3,stage:'travel',rescueRequired:2,rescued:0,conversionTimer:65,conversionStopped:false,transformed:false,rescuePoints:[{x:870,y:575,label:'Morador em risco',resolved:false,transformed:false},{x:1210,y:690,label:'Sobrevivente',resolved:false,transformed:false}]};
  }else next={...normalPool[Math.floor(Math.random()*normalPool.length)]};
- next=missionScale(next);mission={...next,startKills:kills,progress:0,active:true,corvid:true,hostilesSpawned:false};
+ next=missionScale(next);mission={...next,startKills:kills,progress:0,active:true,corvid:true,hostilesSpawned:false,partyDecisionRequired:mpRoomJoined&&mpIsHost&&mpPartyAllInCorps()&&mpPartySize()>1};
  if(mission.destinationArea)mission.returnArea='forest';
  $('missionDetails').textContent=mission.description;
  $('missionProgress').textContent=mission.destinationArea?'Destino: '+mission.target+' · viaje pelo mapa de regiões.':(mission.type==='talk'?'Destino: '+mission.target+' · pressione E perto do NPC.':'Aguarde a noite para localizar os alvos.');
  $('hudMissionText').textContent=mission.shortObjective||((mission.type==='talk')?'Fale com '+mission.target:('Viaje para '+(mission.target||'o local indicado')));
  $('objective').textContent=mission.description;
- if(mission.destinationArea&&mission.destinationArea===area&&isNightNow())spawnMissionEnemies();
+ if(!mission.partyDecisionRequired&&mission.destinationArea&&mission.destinationArea===area&&isNightNow())spawnMissionEnemies();
  log('O corvo Kasugai trouxe uma nova ordem: '+mission.title+'.');toast('Um corvo Kasugai está chegando...');updateUI();
 }
 function mpPartyAllInCorps(){if(!mpRoomJoined||!mpIsHost||!player.selectionPassed||player.storyStage!=='corps')return false;return [...mpRemotePlayers.values()].length>0&&[...mpRemotePlayers.values()].every(p=>p.selectionPassed===true&&p.storyStage==='corps');}
@@ -987,6 +987,7 @@ function mpPartyAllInCorps(){if(!mpRoomJoined||!mpIsHost||!player.selectionPasse
    else log('O líder decidiu cumprir a ordem do corvo sem apoio da party.');
   }
   if(mpIsHost)mpEmitWorldSnapshot(true);
+  if(mission.destinationArea&&mission.destinationArea===area&&isNightNow())spawnMissionEnemies();
   $('mission').classList.add('open');toast(joinTeam?'Missão de equipe aceita':'Missão individual aceita');
  }
  function revealCrowMission(){
