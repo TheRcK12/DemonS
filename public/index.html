@@ -184,6 +184,9 @@
 .mobile-joystick-knob{touch-action:none!important;pointer-events:none!important;}
 .mobile-control-caption{display:none!important;}
 .mobile-action-wrap{position:absolute!important;right:12px!important;bottom:12px!important;left:auto!important;top:auto!important;width:min(48%,216px)!important;min-width:0!important;z-index:32!important;pointer-events:auto!important;touch-action:none!important;}
+.mobile-interact{display:none;width:100%;height:34px;margin-bottom:4px;border:2px solid #76532f;border-radius:4px;background:linear-gradient(#f3e4bd,#c5a36b);color:#382719;font:700 14px Georgia,serif;box-shadow:inset 0 0 0 1px #fff0ca,0 2px 5px #0008;touch-action:none!important;pointer-events:auto!important;}
+.mobile-interact small{font:800 9px system-ui,sans-serif;letter-spacing:.06em;}
+.mobile-interact.available{display:flex;align-items:center;justify-content:center;gap:6px;}
 .mobile-action,.mobile-form-grid button{touch-action:none!important;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;}
 @media(max-width:380px){.mobile-stick-wrap{left:8px!important;bottom:8px!important;width:88px!important;height:88px!important}.mobile-joystick{width:88px!important;height:88px!important}.mobile-action-wrap{right:8px!important;bottom:8px!important;width:48%!important}.mobile-action{height:42px!important}.mobile-form-grid button{height:30px!important}}
 @media(orientation:landscape) and (max-height:500px){.mobile-stick-wrap{width:82px!important;height:82px!important}.mobile-joystick{width:82px!important;height:82px!important}.mobile-action-wrap{transform:scale(.86);transform-origin:bottom right}}
@@ -200,6 +203,7 @@
     <span class="mobile-control-caption">MOVIMENTO</span>
   </div>
   <div class="mobile-action-wrap">
+    <button type="button" id="mobileInteractButton" class="mobile-interact" aria-label="Interagir com entrada ou ambiente">↗ <small>INTERAGIR</small></button>
     <div class="mobile-action-row">
       <button type="button" class="mobile-action mobile-attack" data-mobile-action="attack" aria-label="Ataque simples">⚔<small>ATACAR</small></button>
       <button type="button" class="mobile-action mobile-dash" data-mobile-action="dodge" aria-label="Dash e esquiva">➤<small>DASH</small></button>
@@ -547,8 +551,31 @@ function missionEnemyScale(){return Math.max(.66,Math.min(1.65,.68+hunterTier()*
 function playerDamageFactor(){return (.78+effectiveStat('strength')*.03+effectiveStat('control')*.012+currentBreathingMastery()*.0015)*(1+Math.max(0,statBonus('strength'))*.9)*(1+Math.max(0,statBonus('control'))*.25)}
 function rollOrigin(){const name=($('characterName')?.value||'').trim().replace(/\s+/g,' '),gender=$('characterGender')?.value||'';if(name.length<2||!['male','female'].includes(gender)){toast('Escolha o nome e o sexo antes de sortear');refreshOriginControls();return;}pendingOrigin=makeOrigin(name,gender);$('originResult').innerHTML=originMarkup(pendingOrigin);$('confirmOrigin').disabled=false;} function confirmOrigin(){if(!pendingOrigin){toast('Primeiro sorteie sua afinidade');return;}applyOrigin(pendingOrigin);$('originModal').classList.remove('open');area='forest';player.x=570;player.y=455;paused=false;log(player.fullName+' iniciou a jornada como '+player.rank+'. Sexo: '+(player.gender==='female'?'feminino':'masculino')+'. Afinidade: Respiração '+player.breathingName+'.');log('Sua origem é comum; nome e sexo foram escolhidos por você. A afinidade de respiração foi sorteada.');log('A evolução é gradual: treinos aumentam o domínio, missões concedem experiência e a patente sobe por mérito.');toast('Sua jornada começou');}
 
+function canMobileInteract(){
+ if(!player.characterCreated||!player.breathingId)return false;
+ if(area!=='house'){if(kokushiboNearby())return true;}
+ if(area==='forest'){
+  if(dist(player,{x:360,y:435})<105||dist(player,{x:1840,y:380})<115||dist(player,{x:880,y:340})<75)return true;
+  const gates=[{x:2880,y:1050},{x:2680,y:1640},{x:1500,y:1770},{x:3060,y:560},{x:2300,y:1320},{x:2100,y:1800}];
+  if(gates.some(g=>dist(player,g)<100))return true;
+  if(dist(player,{x:255,y:535})<48||dist(player,{x:465,y:535})<48)return true;
+ }else if(area==='house'){
+  if(dist(player,{x:965,y:1050})<125||dist(player,{x:680,y:590})<82||dist(player,{x:1250,y:590})<82||dist(player,{x:965,y:790})<62)return true;
+ }else if(area==='cave'){
+  if(dist(player,{x:70,y:300})<75)return true;
+ }else{
+  if(dist(player,{x:1815,y:550})<130)return true;
+  if(mission&&mission.active&&mission.destinationArea===area&&['cityTerror','conversion'].includes(mission.type)){
+   if(mission.stage==='rescue'&&(mission.rescuePoints||[]).some(p=>!p.resolved&&dist(player,p)<88))return true;
+   if(mission.stage==='hunt'&&dist(player,{x:mission.x,y:mission.y})<120)return true;
+  }
+  if(mission&&mission.active&&dist(player,{x:mission.x,y:mission.y})<100)return true;
+ }
+ return false;
+}
 function updateUI(){
  const mobileControls=$('mobileControls');if(mobileControls)mobileControls.classList.toggle('mobile-ready',!!(player.characterCreated&&player.breathingId));
+ const mobileInteractButton=$('mobileInteractButton');if(mobileInteractButton){const available=canMobileInteract();mobileInteractButton.classList.toggle('available',available);mobileInteractButton.setAttribute('aria-hidden',String(!available));}
  const maxHp=player.maxHp||100,maxSt=player.maxSt||100;
  $('hpText').textContent=Math.ceil(player.hp)+' / '+maxHp;$('stText').textContent=Math.ceil(player.st)+' / '+maxSt;$('hpBar').style.width=(player.hp/maxHp*100)+'%';$('stBar').style.width=(player.st/maxSt*100)+'%';$('hudHpText').textContent=Math.ceil(player.hp)+'/'+maxHp;$('hudStText').textContent=Math.ceil(player.st)+'/'+maxSt;$('hudHpBar').style.width=(player.hp/maxHp*100)+'%';$('hudStBar').style.width=(player.st/maxSt*100)+'%';$('kills').textContent=kills;$('condition').textContent=player.hp<maxHp*.45?'Ferido':player.hp<maxHp*.82?'Contusão':'Estável';refreshCareerUI();let near=enemies.find(e=>e.alive&&dist(player,e)<125);$('target').textContent=near?near.name+' · '+Math.ceil(near.hp)+' HP':'Nenhum';$('cooldown').textContent=player.skill>0?player.skill.toFixed(1)+'s':'Pronto';
  if(mission&&mission.active){
@@ -2272,6 +2299,7 @@ function updateMobileStick(e){if(!mobileJoystick||!mobileJoystickKnob)return;con
 function releaseMobileStick(){if(mobileStickPointer===null)return;for(const dir of ['up','down','left','right'])held.delete(String(keys[dir]||dir).toLowerCase());mobileStickPointer=null;if(mobileJoystickKnob)mobileJoystickKnob.style.transform='translate(0,0)';}
 if(mobileJoystick&&mobileControls){mobileJoystick.addEventListener('pointerdown',e=>{if(!mobileControls.classList.contains('mobile-ready')||e.pointerType==='mouse'||mobileStickPointer!==null)return;e.preventDefault();mobileStickPointer=e.pointerId;try{mobileJoystick.setPointerCapture(e.pointerId)}catch{}updateMobileStick(e)});document.addEventListener('pointermove',e=>{if(e.pointerId===mobileStickPointer){e.preventDefault();updateMobileStick(e)}},{passive:false});document.addEventListener('pointerup',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});document.addEventListener('pointercancel',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});mobileJoystick.addEventListener('lostpointercapture',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});}
 
+const mobileInteractButton=$('mobileInteractButton');if(mobileInteractButton)mobileInteractButton.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();e.stopPropagation();if(canMobileInteract())interact()});
 document.querySelectorAll('[data-mobile-action]').forEach(b=>b.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();e.stopPropagation();if(!player.characterCreated||!player.breathingId){toast('Confirme sua afinidade de respiração antes de jogar.');return;}switch(b.dataset.mobileAction){case 'attack':attack(18,65,7,'normal');break;case 'dodge':dodge();break;case 'recover':recoverBreath();break;}}));
 document.querySelectorAll('[data-mobile-form]').forEach(b=>b.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();e.stopPropagation();if(player.characterCreated&&player.breathingId&&!b.disabled)useForm(Number(b.dataset.mobileForm));}));
 
