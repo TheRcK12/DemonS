@@ -325,9 +325,9 @@ function log(t){logs.unshift(String(t));logs=logs.slice(0,30);$('log').innerHTML
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),1700)}
 
 const RANKS=[
- {name:'Mizunoto',xp:0},{name:'Mizunoe',xp:180},{name:'Kanoto',xp:520},{name:'Kanoe',xp:1050},
- {name:'Tsuchinoto',xp:1750},{name:'Tsuchinoe',xp:2650},{name:'Hinoto',xp:3800},{name:'Hinoe',xp:5200},
- {name:'Kinoto',xp:6900},{name:'Kinoe',xp:8900},{name:'Hashira',xp:11500}
+ {name:'Mizunoto',kills:0},{name:'Mizunoe',kills:5},{name:'Kanoto',kills:12},{name:'Kanoe',kills:22},
+ {name:'Tsuchinoto',kills:35},{name:'Tsuchinoe',kills:50},{name:'Hinoto',kills:70},{name:'Hinoe',kills:95},
+ {name:'Kinoto',kills:125},{name:'Kinoe',kills:165},{name:'Hashira',kills:225}
 ];
 const BREATHINGS={
  flame:{name:'Chamas',color:'#f06b3e',deep:'#a93625',light:'#ffe0a8',forms:['Corte da Chama Inicial','Dança Ascendente','Arco Incandescente','Maré de Brasas','Tigre Flamejante','Trajetória Ardente','Espiral da Chama']},
@@ -411,8 +411,8 @@ const FAMILY_SURNAME={rengoku:'Rengoku',kamado:'Kamado',tomioka:'Tomioka',shinaz
 const FORM_MASTERY=[0,1,6,14,24,36,50,68];
 let pendingOrigin=null;
 function weightedPick(list){const total=list.reduce((a,x)=>a+(x.weight||1),0);let n=Math.random()*total;for(const x of list){n-=x.weight||1;if(n<=0)return x;}return list[list.length-1]}
-function rankIndexForXP(xp){let idx=0;for(let i=0;i<RANKS.length;i++)if(xp>=RANKS[i].xp)idx=i;if(idx>=10&&(!player.selectionPassed||((player.kizukiDefeated||0)<1&&(kills||0)<50)))idx=9;return idx}
-function playerRankIndex(){return rankIndexForXP(player.xp||0)}
+function rankIndexForXP(){const common=Math.max(0,Number(player.soloCommonOniDefeated)||0),upper=Math.max(0,Number(player.soloUpperMoonDefeated)||0);if(common>=225||upper>=1)return 10;let idx=0;for(let i=1;i<10;i++)if(common>=RANKS[i].kills)idx=i;return idx}
+function playerRankIndex(){return rankIndexForXP()}
 function breathData(){return BREATHINGS[player.breathingId]||BREATHINGS.blueflame}
 function breathPalette(){const b=breathData();return {primary:b.color,deep:b.deep,light:b.light}}
 function breathHaoriColors(id){
@@ -471,7 +471,7 @@ function applyOrigin(o){
  player.familyId='common';player.familyName='Origem comum';player.gender=o.gender==='female'?'female':'male';player.givenName=o.givenName;player.fullName=o.fullName;
  player.breathingId=safeBreathId;player.breathingName=breath.name;
  player.strength=5;player.agility=5;player.endurance=5;player.control=5;
- player.xp=0;player.level=1;player.statPoints=0;player.statPointVersion=1;player.mastery=2;player.growthLevel=0;player.rankIndex=0;player.rank='Mizunoto';player.training=0;
+ player.xp=0;player.soloCommonOniDefeated=0;player.soloUpperMoonDefeated=0;player.level=1;player.statPoints=0;player.statPointVersion=1;player.mastery=2;player.growthLevel=0;player.rankIndex=0;player.rank='Mizunoto';player.training=0;
  player.maxHp=Math.round(100+Math.max(0,player.endurance-5)*2.2);player.maxSt=Math.round(100+Math.max(0,player.control-5)*1.5);player.hp=player.maxHp;player.st=player.maxSt;
  player.look='lineage-custom';const haori=breathHaoriColors(safeBreathId);
  player.visual={hair:family.hair,ornament:'plain',gender:player.gender,robe:haori.robe,trim:haori.trim,pattern:haori.pattern,breath:breath.color,breathId:safeBreathId};
@@ -480,7 +480,7 @@ function applyOrigin(o){
 function ensureCareerState(legacy=false){
  if(legacy&&!player.characterCreated){
   player.characterCreated=true;player.familyId='rengoku';player.familyName='Rengoku';player.givenName='Renji';player.fullName='Renji Rengoku';player.breathingId='blueflame';player.breathingName='Chamas Azuis';
-  player.strength=player.strength||6;player.agility=player.agility||6;player.endurance=player.endurance||6;player.control=player.control||7;player.xp=legacy?650:0;player.mastery=legacy?80:2;player.growthLevel=Math.floor((player.xp||0)/100);player.maxHp=player.maxHp||100;player.maxSt=player.maxSt||100;player.rankIndex=rankIndexForXP(player.xp);player.rank=RANKS[player.rankIndex].name;
+  player.strength=player.strength||6;player.agility=player.agility||6;player.endurance=player.endurance||6;player.control=player.control||7;player.xp=legacy?650:0;player.mastery=legacy?80:2;player.growthLevel=Math.floor((player.xp||0)/100);player.maxHp=player.maxHp||100;player.maxSt=player.maxSt||100;player.rankIndex=rankIndexForXP();player.rank=RANKS[player.rankIndex].name;
  }
  if(!player.characterCreated)return;
  if(!player.storyStage)player.storyStage='corps';if(player.storyTrainingStep==null)player.storyTrainingStep=0;if(!player.storyTaskState)player.storyTaskState='available';if(player.storyTaskProgress==null)player.storyTaskProgress=0;if(player.storyTaskGoal==null)player.storyTaskGoal=0;if(player.storyTaskId==null)player.storyTaskId=0;if(player.selectionPassed==null)player.selectionPassed=player.storyStage==='corps';
@@ -506,13 +506,13 @@ function ensureCareerState(legacy=false){
  player.level=Math.max(1,Math.floor((player.xp||0)/100)+1);
  player.isOni=!!player.isOni;player.hasMetKokushibo=!!player.hasMetKokushibo;player.moonStudent=!!player.moonStudent&&player.isOni&&player.hasMetKokushibo;player.moonMastery=Math.max(0,Math.min(100,Number(player.moonMastery)||0));const f=FAMILIES.find(x=>x.id===player.familyId)||FAMILIES[0];player.breathingId=BREATHINGS[player.breathingId]?player.breathingId:'blueflame';if(player.breathingId==='moon'&&!player.moonStudent)player.breathingId='water';const b=BREATHINGS[player.breathingId];
  player.familyName=player.familyName||f.name;player.breathingName=player.breathingName||b.name;player.fullName=player.fullName||((player.givenName||'Renji')+' '+(FAMILY_SURNAME[player.familyId]||f.name));player.maxHp=player.maxHp||100;player.maxSt=player.maxSt||100;
- player.look='lineage-custom';const haori=breathHaoriColors(player.breathingId);player.visual={hair:player.familyId==='common'?'#302b2c':f.hair,ornament:player.familyId==='common'?'plain':f.ornament,gender:player.gender,robe:haori.robe,trim:haori.trim,pattern:haori.pattern,breath:b.color,breathId:player.breathingId};syncDerivedStats(true);player.rankIndex=rankIndexForXP(player.xp||0);player.rank=RANKS[player.rankIndex].name;
+ player.look='lineage-custom';const haori=breathHaoriColors(player.breathingId);player.visual={hair:player.familyId==='common'?'#302b2c':f.hair,ornament:player.familyId==='common'?'plain':f.ornament,gender:player.gender,robe:haori.robe,trim:haori.trim,pattern:haori.pattern,breath:b.color,breathId:player.breathingId};player.soloCommonOniDefeated=Math.max(0,Number(player.soloCommonOniDefeated)||0);player.soloUpperMoonDefeated=Math.max(0,Number(player.soloUpperMoonDefeated)||0);syncDerivedStats(true);player.rankIndex=rankIndexForXP();player.rank=RANKS[player.rankIndex].name;
 }
 function refreshCareerUI(){
  const rank=RANKS[playerRankIndex()];player.rankIndex=playerRankIndex();player.rank=rank.name;
- const next=RANKS[player.rankIndex+1],current=rank.xp,span=next?next.xp-current:0,progress=next?Math.max(0,Math.min(100,((player.xp-current)/span)*100)):100;
+ const next=RANKS[player.rankIndex+1],common=Math.max(0,Number(player.soloCommonOniDefeated)||0),upper=Math.max(0,Number(player.soloUpperMoonDefeated)||0),progress=next?Math.max(0,Math.min(100,(common/next.kills)*100)):100;
  const rankEl=$('hudRank');if(rankEl)rankEl.textContent=rank.name.toUpperCase();if($('panelRank'))$('panelRank').textContent=rank.name;
- if($('panelName'))$('panelName').textContent=player.fullName||'CAÇADOR';if($('familyText'))$('familyText').textContent=player.gender==='female'?'Feminino':'Masculino';if($('breathText'))$('breathText').textContent=player.breathingName||'—';if($('xpText'))$('xpText').textContent=(player.xp||0)+' XP'+(next?' · '+Math.ceil(next.xp-player.xp)+' para '+next.name:' · patente máxima');if($('masteryText'))$('masteryText').textContent=Math.floor(currentBreathingMastery())+'%'+(player.breathingId==='moon'?' · Kokushibo':'');
+ if($('panelName'))$('panelName').textContent=player.fullName||'CAÇADOR';if($('familyText'))$('familyText').textContent=player.gender==='female'?'Feminino':'Masculino';if($('breathText'))$('breathText').textContent=player.breathingName||'—';if($('xpText'))$('xpText').textContent=common+' / '+(next?next.kills:'225')+' onis comuns'+(upper?' · '+upper+' Lua(s) Superior(es) solo':'')+(next?' · '+Math.max(0,next.kills-common)+' para '+next.name:' · patente máxima');if($('masteryText'))$('masteryText').textContent=Math.floor(currentBreathingMastery())+'%'+(player.breathingId==='moon'?' · Kokushibo':'');
  player.level=Math.max(1,Math.floor((player.xp||0)/100)+1);
  if($('levelText'))$('levelText').textContent=player.level;
  if($('statPointsText'))$('statPointsText').textContent=player.statPoints||0;
@@ -673,7 +673,7 @@ function travelToRegion(destination){
  toast('Chegou a '+region.name);updateUI();
 }
 function registerOniDefeat(e){
- if(!e||!e.alive)return;e.alive=false;kills++;if(e.isKizuki)player.kizukiDefeated=(player.kizukiDefeated||0)+1;gainXP(e.isKizuki?180:5,e.isKizuki?'Lua derrotada':'oni eliminado');if(e.isKizuki)gainMastery(2.5,'confronto com Lua');if(mpRoomJoined&&mpIsHost&&mpSocket&&e.netId)mpSocket.emit('world:kill',{enemyId:e.netId,name:e.name||'Oni',isKizuki:!!e.isKizuki});log(e.name+' foi derrotado.');
+ if(!e||!e.alive)return;e.alive=false;kills++;if(!mpRoomJoined){if(e.isKizuki&&e.tier==='upper')player.soloUpperMoonDefeated=(player.soloUpperMoonDefeated||0)+1;else if(!e.isKizuki)player.soloCommonOniDefeated=(player.soloCommonOniDefeated||0)+1;}if(e.isKizuki)player.kizukiDefeated=(player.kizukiDefeated||0)+1;gainXP(e.isKizuki?180:5,e.isKizuki?'Lua derrotada':'oni eliminado');if(e.isKizuki)gainMastery(2.5,'confronto com Lua');if(mpRoomJoined&&mpIsHost&&mpSocket&&e.netId)mpSocket.emit('world:kill',{enemyId:e.netId,name:e.name||'Oni',isKizuki:!!e.isKizuki});log(e.name+' foi derrotado.');
  if(e.isKizuki){log('O encontro com '+e.name+' terminou. O Corpo registrará o confronto como um evento extraordinário.');toast(e.name+' derrotado!')}else toast('Oni eliminado');
  if(e.storyTrial&&player.storyStage==='training'&&player.storyTaskState==='active'&&e.storyTaskId===player.storyTaskId){player.storyTaskProgress=Math.min(player.storyTaskGoal||3,(player.storyTaskProgress||0)+1);log('Prova antiga de campo: '+player.storyTaskProgress+'/'+player.storyTaskGoal+' onis eliminados.');if(player.storyTaskProgress>=player.storyTaskGoal){player.storyTaskState='report';player.storyFieldSpawned=false;log('A antiga prova de campo terminou. Volte à casa dos instrutores e entregue o relatório a '+currentBreathTrainer().name+'.');toast('Prova antiga concluída · retorne ao mestre');}}
  if(e.missionSpawn&&mission&&mission.active&&(!e.missionId||e.missionId===missionCount)){
