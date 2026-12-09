@@ -174,17 +174,20 @@
 @media(orientation:landscape) and (max-height:500px){.mobile-controls{transform:scale(.88);transform-origin:bottom center}.stage{min-height:240px}}
 </style>
 <style id="mobile-controls-after-origin">
-/* Controles só após a afinidade ser confirmada; joystick aparece sob demanda no lado esquerdo. */
-.mobile-controls{inset:0!important;left:0!important;right:0!important;bottom:0!important;top:0!important;display:none;visibility:hidden;pointer-events:none;align-items:stretch;justify-content:stretch;}
-.mobile-controls.mobile-ready{display:block;visibility:visible;}
-.mobile-stick-wrap{position:absolute;left:0;top:0;width:100px;flex:none;display:none;align-items:center;pointer-events:none;gap:0;}
-.mobile-stick-wrap.active{display:flex;}
-.mobile-joystick{width:100px;height:100px;pointer-events:none;}
-.mobile-control-caption{display:none!important;}
-.mobile-action-wrap{position:absolute;right:8px;bottom:8px;width:min(58vw,216px);min-width:178px;pointer-events:auto;}
+/* Controles fixos no viewport, liberados somente após confirmar a respiração. */
+.mobile-controls{position:fixed!important;inset:0!important;z-index:1000!important;display:none;visibility:hidden;pointer-events:none;touch-action:none;overscroll-behavior:contain;}
+.mobile-controls.mobile-ready{display:block!important;visibility:visible!important;}
 .mobile-controls:not(.mobile-ready){display:none!important;}
-@media(max-width:380px){.mobile-stick-wrap{width:86px}.mobile-joystick{width:86px;height:86px}.mobile-action-wrap{right:6px;bottom:6px;width:56vw;min-width:166px}}
-@media(orientation:landscape) and (max-height:500px){.mobile-action-wrap{transform:scale(.88);transform-origin:bottom right}}
+.mobile-stick-wrap{position:fixed!important;left:max(14px,env(safe-area-inset-left))!important;bottom:max(18px,env(safe-area-inset-bottom))!important;top:auto!important;right:auto!important;width:108px!important;height:108px!important;display:flex!important;align-items:center;justify-content:center;pointer-events:auto!important;touch-action:none!important;z-index:1002!important;}
+.mobile-stick-wrap.active{display:flex!important;}
+.mobile-joystick{width:108px!important;height:108px!important;pointer-events:auto!important;touch-action:none!important;user-select:none;-webkit-user-select:none;}
+.mobile-joystick-knob{touch-action:none!important;}
+.mobile-control-caption{display:none!important;}
+.mobile-action-wrap{position:fixed!important;right:max(10px,env(safe-area-inset-right))!important;bottom:max(12px,env(safe-area-inset-bottom))!important;z-index:1002!important;touch-action:none!important;}
+.stage,.stage canvas{touch-action:none!important;overscroll-behavior:contain;}
+html,body{overscroll-behavior:none;}
+@media(max-width:380px){.mobile-stick-wrap{width:94px!important;height:94px!important}.mobile-joystick{width:94px!important;height:94px!important}}
+@media(orientation:landscape) and (max-height:500px){.mobile-stick-wrap{width:88px!important;height:88px!important}.mobile-joystick{width:88px!important;height:88px!important}.mobile-action-wrap{transform:scale(.88);transform-origin:bottom right}}
 </style>
 </head><body><div class="wrap">
 <div class="top"><div class="brand">KIMETSU NO YAIBA <small>DESTINO DOS CAÇADORES · RPG TOP-DOWN</small></div><div class="row"><span class="tag">TEMPORADA 19 · SEMANA 3 · CÂMERA TOP-DOWN</span><button id="multiplayerBtn" class="primary">♧ Cooperativo</button><button id="settingsBtn">⚙ Controles</button><button id="saveBtn">Salvar</button><button id="loadBtn">Carregar</button></div></div>
@@ -2267,8 +2270,9 @@ const mobileJoystick=$('mobileJoystick'),mobileJoystickKnob=$('mobileJoystickKno
 let mobileStickPointer=null;
 function setMobileStickDirections(dx,dy){const threshold=0.22;const active={up:dy<-threshold,down:dy>threshold,left:dx<-threshold,right:dx>threshold};for(const dir of Object.keys(active)){const key=String(keys[dir]||dir).toLowerCase();if(active[dir])held.add(key);else held.delete(key);}}
 function updateMobileStick(e){if(!mobileJoystick||!mobileJoystickKnob)return;const r=mobileJoystick.getBoundingClientRect();let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);const max=Math.max(24,r.width*.34),len=Math.hypot(dx,dy)||1;if(len>max){dx=dx/len*max;dy=dy/len*max;}mobileJoystickKnob.style.transform='translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px)';setMobileStickDirections(dx/max,dy/max);}
-function releaseMobileStick(){if(mobileStickPointer===null)return;for(const dir of ['up','down','left','right'])held.delete(String(keys[dir]||dir).toLowerCase());mobileStickPointer=null;if(mobileStickWrap)mobileStickWrap.classList.remove('active');if(mobileJoystickKnob)mobileJoystickKnob.style.transform='translate(0,0)';}
-if(gameStage&&mobileControls&&mobileStickWrap&&mobileJoystick){gameStage.addEventListener('pointerdown',e=>{if(!mobileControls.classList.contains('mobile-ready')||e.pointerType==='mouse'||mobileStickPointer!==null)return;const r=gameStage.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;if(x>r.width*.52||e.target.closest('button,.gamehud,.modal'))return;e.preventDefault();const size=mobileJoystick.offsetWidth||100;mobileStickWrap.style.left=Math.max(0,Math.min(r.width-size,x-size/2))+'px';mobileStickWrap.style.top=Math.max(0,Math.min(r.height-size,y-size/2))+'px';mobileStickWrap.classList.add('active');mobileStickPointer=e.pointerId;updateMobileStick(e);});document.addEventListener('pointermove',e=>{if(e.pointerId===mobileStickPointer){e.preventDefault();updateMobileStick(e)}},{passive:false});document.addEventListener('pointerup',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});document.addEventListener('pointercancel',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});}
+function releaseMobileStick(){if(mobileStickPointer===null)return;for(const dir of ['up','down','left','right'])held.delete(String(keys[dir]||dir).toLowerCase());mobileStickPointer=null;if(mobileJoystickKnob)mobileJoystickKnob.style.transform='translate(0,0)';}
+if(mobileJoystick&&mobileControls){mobileJoystick.addEventListener('pointerdown',e=>{if(!mobileControls.classList.contains('mobile-ready')||e.pointerType==='mouse'||mobileStickPointer!==null)return;e.preventDefault();mobileStickPointer=e.pointerId;try{mobileJoystick.setPointerCapture(e.pointerId)}catch{}updateMobileStick(e)});document.addEventListener('pointermove',e=>{if(e.pointerId===mobileStickPointer){e.preventDefault();updateMobileStick(e)}},{passive:false});document.addEventListener('pointerup',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});document.addEventListener('pointercancel',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});mobileJoystick.addEventListener('lostpointercapture',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});}
+
 document.querySelectorAll('[data-mobile-action]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();if(!player.characterCreated||!player.breathingId){toast('Confirme sua afinidade de respiração antes de jogar.');return;}switch(b.dataset.mobileAction){case 'attack':attack(18,65,7,'normal');break;case 'dodge':dodge();break;case 'recover':recoverBreath();break;}}));
 document.querySelectorAll('[data-mobile-form]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();if(player.characterCreated&&player.breathingId&&!b.disabled)useForm(Number(b.dataset.mobileForm));}));
 const keyNames={up:'Mover para cima',down:'Mover para baixo',left:'Mover para esquerda',right:'Mover para direita',attack:'Ataque básico',skill:'Técnica especial',recover:'Recuperar fôlego',dodge:'Esquiva',interact:'Interagir',pause:'Pausar',form1:'1ª Forma',form2:'2ª Forma',form3:'3ª Forma',form4:'4ª Forma',form5:'5ª Forma',form6:'6ª Forma',form7:'7ª Forma'};
