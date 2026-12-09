@@ -174,20 +174,19 @@
 @media(orientation:landscape) and (max-height:500px){.mobile-controls{transform:scale(.88);transform-origin:bottom center}.stage{min-height:240px}}
 </style>
 <style id="mobile-controls-after-origin">
-/* Controles fixos no viewport, liberados somente após confirmar a respiração. */
-.mobile-controls{position:fixed!important;inset:0!important;z-index:1000!important;display:none;visibility:hidden;pointer-events:none;touch-action:none;overscroll-behavior:contain;}
+/* Controles limitados à área do jogo: nada fica fora do quadro. */
+.stage{position:relative!important;overflow:hidden!important;touch-action:none!important;overscroll-behavior:contain!important;}
+.mobile-controls{position:absolute!important;inset:0!important;z-index:30!important;display:none;visibility:hidden;pointer-events:none;touch-action:none!important;overscroll-behavior:contain!important;user-select:none;-webkit-user-select:none;}
 .mobile-controls.mobile-ready{display:block!important;visibility:visible!important;}
 .mobile-controls:not(.mobile-ready){display:none!important;}
-.mobile-stick-wrap{position:fixed!important;left:max(14px,env(safe-area-inset-left))!important;bottom:max(18px,env(safe-area-inset-bottom))!important;top:auto!important;right:auto!important;width:108px!important;height:108px!important;display:flex!important;align-items:center;justify-content:center;pointer-events:auto!important;touch-action:none!important;z-index:1002!important;}
-.mobile-stick-wrap.active{display:flex!important;}
-.mobile-joystick{width:108px!important;height:108px!important;pointer-events:auto!important;touch-action:none!important;user-select:none;-webkit-user-select:none;}
-.mobile-joystick-knob{touch-action:none!important;}
+.mobile-stick-wrap{position:absolute!important;left:12px!important;bottom:12px!important;top:auto!important;right:auto!important;width:104px!important;height:104px!important;display:flex!important;align-items:center;justify-content:center;pointer-events:auto!important;touch-action:none!important;z-index:32!important;}
+.mobile-joystick{width:104px!important;height:104px!important;pointer-events:auto!important;touch-action:none!important;user-select:none;-webkit-user-select:none;}
+.mobile-joystick-knob{touch-action:none!important;pointer-events:none!important;}
 .mobile-control-caption{display:none!important;}
-.mobile-action-wrap{position:fixed!important;right:max(10px,env(safe-area-inset-right))!important;bottom:max(12px,env(safe-area-inset-bottom))!important;z-index:1002!important;touch-action:none!important;}
-.stage,.stage canvas{touch-action:none!important;overscroll-behavior:contain;}
-html,body{overscroll-behavior:none;}
-@media(max-width:380px){.mobile-stick-wrap{width:94px!important;height:94px!important}.mobile-joystick{width:94px!important;height:94px!important}}
-@media(orientation:landscape) and (max-height:500px){.mobile-stick-wrap{width:88px!important;height:88px!important}.mobile-joystick{width:88px!important;height:88px!important}.mobile-action-wrap{transform:scale(.88);transform-origin:bottom right}}
+.mobile-action-wrap{position:absolute!important;right:12px!important;bottom:12px!important;left:auto!important;top:auto!important;width:min(48%,216px)!important;min-width:0!important;z-index:32!important;pointer-events:auto!important;touch-action:none!important;}
+.mobile-action,.mobile-form-grid button{touch-action:none!important;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;}
+@media(max-width:380px){.mobile-stick-wrap{left:8px!important;bottom:8px!important;width:88px!important;height:88px!important}.mobile-joystick{width:88px!important;height:88px!important}.mobile-action-wrap{right:8px!important;bottom:8px!important;width:48%!important}.mobile-action{height:42px!important}.mobile-form-grid button{height:30px!important}}
+@media(orientation:landscape) and (max-height:500px){.mobile-stick-wrap{width:82px!important;height:82px!important}.mobile-joystick{width:82px!important;height:82px!important}.mobile-action-wrap{transform:scale(.86);transform-origin:bottom right}}
 </style>
 </head><body><div class="wrap">
 <div class="top"><div class="brand">KIMETSU NO YAIBA <small>DESTINO DOS CAÇADORES · RPG TOP-DOWN</small></div><div class="row"><span class="tag">TEMPORADA 19 · SEMANA 3 · CÂMERA TOP-DOWN</span><button id="multiplayerBtn" class="primary">♧ Cooperativo</button><button id="settingsBtn">⚙ Controles</button><button id="saveBtn">Salvar</button><button id="loadBtn">Carregar</button></div></div>
@@ -2273,8 +2272,9 @@ function updateMobileStick(e){if(!mobileJoystick||!mobileJoystickKnob)return;con
 function releaseMobileStick(){if(mobileStickPointer===null)return;for(const dir of ['up','down','left','right'])held.delete(String(keys[dir]||dir).toLowerCase());mobileStickPointer=null;if(mobileJoystickKnob)mobileJoystickKnob.style.transform='translate(0,0)';}
 if(mobileJoystick&&mobileControls){mobileJoystick.addEventListener('pointerdown',e=>{if(!mobileControls.classList.contains('mobile-ready')||e.pointerType==='mouse'||mobileStickPointer!==null)return;e.preventDefault();mobileStickPointer=e.pointerId;try{mobileJoystick.setPointerCapture(e.pointerId)}catch{}updateMobileStick(e)});document.addEventListener('pointermove',e=>{if(e.pointerId===mobileStickPointer){e.preventDefault();updateMobileStick(e)}},{passive:false});document.addEventListener('pointerup',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});document.addEventListener('pointercancel',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});mobileJoystick.addEventListener('lostpointercapture',e=>{if(e.pointerId===mobileStickPointer)releaseMobileStick()});}
 
-document.querySelectorAll('[data-mobile-action]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();if(!player.characterCreated||!player.breathingId){toast('Confirme sua afinidade de respiração antes de jogar.');return;}switch(b.dataset.mobileAction){case 'attack':attack(18,65,7,'normal');break;case 'dodge':dodge();break;case 'recover':recoverBreath();break;}}));
-document.querySelectorAll('[data-mobile-form]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();if(player.characterCreated&&player.breathingId&&!b.disabled)useForm(Number(b.dataset.mobileForm));}));
+document.querySelectorAll('[data-mobile-action]').forEach(b=>b.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();e.stopPropagation();if(!player.characterCreated||!player.breathingId){toast('Confirme sua afinidade de respiração antes de jogar.');return;}switch(b.dataset.mobileAction){case 'attack':attack(18,65,7,'normal');break;case 'dodge':dodge();break;case 'recover':recoverBreath();break;}}));
+document.querySelectorAll('[data-mobile-form]').forEach(b=>b.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();e.stopPropagation();if(player.characterCreated&&player.breathingId&&!b.disabled)useForm(Number(b.dataset.mobileForm));}));
+
 const keyNames={up:'Mover para cima',down:'Mover para baixo',left:'Mover para esquerda',right:'Mover para direita',attack:'Ataque básico',skill:'Técnica especial',recover:'Recuperar fôlego',dodge:'Esquiva',interact:'Interagir',pause:'Pausar',form1:'1ª Forma',form2:'2ª Forma',form3:'3ª Forma',form4:'4ª Forma',form5:'5ª Forma',form6:'6ª Forma',form7:'7ª Forma'};
 function renderKeys(){ $('keySettings').innerHTML=Object.entries(keyNames).map(([id,label])=>`<label class="keyrow"><span>${label}</span><input data-key="${id}" value="${keys[id]===' '?'SPACE':keys[id].toUpperCase()}"></label>`).join('');document.querySelectorAll('[data-key]').forEach(inp=>{inp.onkeydown=e=>{e.preventDefault();e.stopPropagation();let val=e.key.toLowerCase();if(val===' ')val=' ';if(val==='escape')return;keys[inp.dataset.key]=val;inp.value=val===' '?'SPACE':val.toUpperCase();saveKeys()};inp.onclick=()=>{inp.value='Pressione...'}})}
 function saveKeys(){localStorage.setItem('kimetsuKeys',JSON.stringify(keys))}try{keys={...keys,...JSON.parse(localStorage.getItem('kimetsuKeys')||'{}')}}catch{}if(!keys.recover)keys.recover='r';$('settingsBtn').onclick=()=>{$('settings').classList.add('open');renderKeys()};$('closeSettings').onclick=()=>$('settings').classList.remove('open');$('resetKeys').onclick=()=>{keys={up:'w',down:'s',left:'a',right:'d',attack:'j',skill:'k',recover:'r',dodge:' ',interact:'e',pause:'escape',form1:'1',form2:'2',form3:'3',form4:'4',form5:'5',form6:'6',form7:'7'};saveKeys();renderKeys()};
