@@ -17,6 +17,16 @@ const SWORD_MOTIONS = new Set(["horizontal", "vertical", "rising", "falling", "o
 const rooms = new Map();
 const sockets = new Map();
 let globalCooldownBypass = false;
+let globalCooldownTimer = null;
+const GLOBAL_COOLDOWN_DURATION_MS = 2 * 60 * 1000;
+function disableGlobalCooldownBypass() {
+  if (!globalCooldownBypass) return;
+  globalCooldownBypass = false;
+  if (globalCooldownTimer) clearTimeout(globalCooldownTimer);
+  globalCooldownTimer = null;
+  io.emit("cooldown:global-unlock", { enabled: false, expired: true });
+  console.log("Cooldown global reativado automaticamente após 2 minutos.");
+}
 
 // A versão global de reset precisa ficar em um Railway Volume montado em /data.
 const SAVE_RESET_FILE = process.env.SAVE_RESET_FILE || "/data/save-reset.json";
@@ -195,8 +205,11 @@ io.on("connection", (socket) => {
     socket.data.lastGlobalCooldownUnlock = now;
     if (globalCooldownBypass) return ack?.({ ok: true, alreadyEnabled: true });
     globalCooldownBypass = true;
-    io.emit("cooldown:global-unlock", { enabled: true, activatedAt: now });
-    console.log("Cooldown global desativado por comando secreto.");
+    if (globalCooldownTimer) clearTimeout(globalCooldownTimer);
+    io.emit("cooldown:global-unlock", { enabled: true, activatedAt: now, durationMs: GLOBAL_COOLDOWN_DURATION_MS });
+    globalCooldownTimer = setTimeout(disableGlobalCooldownBypass, GLOBAL_COOLDOWN_DURATION_MS);
+    if (typeof globalCooldownTimer.unref === "function") globalCooldownTimer.unref();
+    console.log("Cooldown global desativado por 2 minutos.");
     ack?.({ ok: true });
   });
   socket.on("room:create", (payload, ack) => {
