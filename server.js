@@ -33,6 +33,21 @@ function pvpEnd(matchId, winnerId = null, reason = 'Duelo encerrado') {
 let globalCooldownBypass = false;
 let globalCooldownTimer = null;
 const GLOBAL_COOLDOWN_DURATION_MS = 2 * 60 * 1000;
+const COOLDOWN_ADMIN_CODE = String(process.env.COOLDOWN_ADMIN_CODE || "");
+function verifyCooldownAdmin(socket, suppliedCode) {
+  const now = Date.now();
+  if (now - (socket.data.lastCooldownAdminAttempt || 0) > 60000) socket.data.cooldownAdminAttempts = 0;
+  socket.data.lastCooldownAdminAttempt = now;
+  socket.data.cooldownAdminAttempts = (socket.data.cooldownAdminAttempts || 0) + 1;
+  if (socket.data.cooldownAdminAttempts > 5) return { ok: false, error: "Muitas tentativas. Aguarde um minuto." };
+  const expected = Buffer.from(COOLDOWN_ADMIN_CODE);
+  const supplied = Buffer.from(String(suppliedCode || ""));
+  if (expected.length < 5) return { ok: false, error: "Senha administrativa de cooldown não configurada no Railway." };
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+    return { ok: false, error: "Senha administrativa incorreta." };
+  }
+  return { ok: true };
+}
 function disableGlobalCooldownBypass() {
   if (!globalCooldownBypass) return;
   globalCooldownBypass = false;
@@ -487,7 +502,14 @@ io.on("connection", (socket) => {
     io.emit("save:epoch", { epoch: saveResetEpoch });
     ack?.({ ok: true, epoch: saveResetEpoch });
   });
+  socket.on("cooldown:admin-authorize", (payload, ack) => {
+    const result = verifyCooldownAdmin(socket, payload?.code);
+    if (result.ok) socket.data.cooldownAdminUntil = Date.now() + 5 * 60 * 1000;
+    ack?.(result);
+  });
   socket.on("cooldown:global-unlock", (payload, ack) => {
+    const authorization = verifyCooldownAdmin(socket, payload?.code);
+    if (!authorization.ok) return ack?.(authorization);
     const now = Date.now();
     if (now - (socket.data.lastGlobalCooldownUnlock || 0) < 5000) return ack?.({ ok: false, error: "Aguarde antes de repetir o comando." });
     socket.data.lastGlobalCooldownUnlock = now;
