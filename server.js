@@ -382,7 +382,7 @@ io.on("connection", (socket) => {
   socket.data.roomCode = null;
   socket.emit("save:epoch", { epoch: saveResetEpoch });
   if (globalCooldownBypass) socket.emit("cooldown:global-unlock", { enabled: true });
-  socket.on("admin:reset-players", (payload, ack) => {
+  socket.on("admin:reset-players", async (payload, ack) => {
     const now = Date.now();
     if (now - (socket.data.lastAdminResetAttempt || 0) > 60000) socket.data.adminResetAttempts = 0;
     socket.data.lastAdminResetAttempt = now;
