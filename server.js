@@ -369,6 +369,22 @@ function addToRoom(socket, room, rawState, ack) {
   broadcastRoster(room);
 }
 
+io.use(async (socket, next) => {
+  try {
+    const token = String(socket.handshake.auth?.token || "");
+    const user = verifySession(token);
+    if (!user?.sub) return next(new Error("unauthorized"));
+    const result = await dbPool.query("SELECT id, username FROM game_accounts WHERE username = $1", [user.sub]);
+    if (!result.rows[0]) return next(new Error("unauthorized"));
+    socket.data.accountId = String(result.rows[0].id);
+    socket.data.username = result.rows[0].username;
+    next();
+  } catch (err) {
+    console.error("Falha ao autenticar conexão multiplayer:", err);
+    next(new Error("authentication_unavailable"));
+  }
+});
+
 io.on("connection", (socket) => {
   socket.data.roomCode = null;
   socket.emit("save:epoch", { epoch: saveResetEpoch });
