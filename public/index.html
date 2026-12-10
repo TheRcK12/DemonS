@@ -590,10 +590,17 @@ function allocateStatPoint(stat){
  toast(label+' +1');
  refreshCareerUI();refreshStatusUI();updateUI();
 }
+function breathingXPBonus(){
+ const bonuses={serpent:0.20,moon:0.25,sun:0.35};
+ return bonuses[player.breathingId]||0;
+}
 function gainXP(amount,reason='experiência'){
  if(!player.characterCreated||amount<=0)return;
  const oldRank=playerRankIndex();
- player.xp=(player.xp||0)+Math.round(amount);
+ const baseAmount=Number(amount)||0;
+ const xpMultiplier=1+breathingXPBonus();
+ const awardedXP=Math.max(1,Math.round(baseAmount*xpMultiplier));
+ player.xp=(player.xp||0)+awardedXP;
  player.mastery=Math.min(100,(player.mastery||0)+amount*.006);
  const levelState=levelStateFromXP(player.xp);let levelsGained=Math.max(0,levelState.growthLevel-(player.growthLevel||0));
  if(levelsGained>0)player.statPoints=(player.statPoints||0)+levelsGained*2;
