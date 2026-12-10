@@ -46,6 +46,88 @@ try {
   persistSaveResetEpoch();
 }
 
+
+// Contas Google e saves persistentes dos jogadores (Railway Volume em /data).
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
+const PLAYER_SAVE_FILE = process.env.PLAYER_SAVE_FILE || "/data/player-saves.json";
+const SESSION_SECRET_FILE = process.env.SESSION_SECRET_FILE || "/data/session-secret.key";
+let sessionSecret = process.env.SESSION_SECRET || "";
+if (!sessionSecret) {
+  try { sessionSecret = fs.readFileSync(SESSION_SECRET_FILE, "utf8").trim(); }
+  catch (err) {
+    if (err.code !== "ENOENT") throw err;
+    sessionSecret = crypto.randomBytes(48).toString("base64url");
+    fs.mkdirSync(path.dirname(SESSION_SECRET_FILE), { recursive: true });
+    fs.writeFileSync(SESSION_SECRET_FILE, sessionSecret, { mode: 0o600 });
+  }
+}
+let playerSaves = {};
+try {
+  const stored = JSON.parse(fs.readFileSync(PLAYER_SAVE_FILE, "utf8"));
+  if (stored && typeof stored === "object" && !Array.isArray(stored)) playerSaves = stored;
+} catch (err) {
+  if (err.code !== "ENOENT") throw err;
+}
+function persistPlayerSaves() {
+  const dir = path.dirname(PLAYER_SAVE_FILE);
+  fs.mkdirSync(dir, { recursive: true });
+  const temp = PLAYER_SAVE_FILE + ".tmp-" + process.pid;
+  fs.writeFileSync(temp, JSON.stringify(playerSaves), "utf8");
+  fs.renameSync(temp, PLAYER_SAVE_FILE);
+}
+function b64url(value) { return Buffer.from(value).toString("base64url"); }
+function createSession(user) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const body = b64url(JSON.stringify({ sub: user.sub, email: user.email, name: user.name, picture: user.picture || "", iat: now, exp: now + 60 * 60 * 24 * 30 }));
+  const input = head + "." + body;
+  const sig = crypto.createHmac("sha256", sessionSecret).update(input).digest("base64url");
+  return input + "." + sig;
+}
+function verifySession(token) {
+  try {
+    const parts = String(token || "").split(".");
+    if (parts.length !== 3) return null;
+    const input = parts[0] + "." + parts[1];
+    const expected = crypto.createHmac("sha256", sessionSecret).update(input).digest();
+    const supplied = Buffer.from(parts[2], "base64url");
+    if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (!payload.sub || !payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch { return null; }
+}
+function requestUser(req) {
+  const auth = String(req.headers.authorization || "");
+  return auth.startsWith("Bearer ") ? verifySession(auth.slice(7)) : null;
+}
+function readRequestBody(req, maxBytes = 2 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0, chunks = [];
+    req.on("data", chunk => {
+      size += chunk.length;
+      if (size > maxBytes) { reject(Object.assign(new Error("payload_too_large"), { status: 413 })); req.destroy(); return; }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}")); }
+      catch { reject(Object.assign(new Error("invalid_json"), { status: 400 })); }
+    });
+    req.on("error", reject);
+  });
+}
+async function verifyGoogleCredential(idToken) {
+  if (!GOOGLE_CLIENT_ID) throw Object.assign(new Error("google_not_configured"), { status: 503 });
+  if (typeof idToken !== "string" || idToken.length > 12000) throw Object.assign(new Error("invalid_google_credential"), { status: 400 });
+  const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
+  if (!response.ok) throw Object.assign(new Error("google_token_rejected"), { status: 401 });
+  const info = await response.json();
+  if (info.aud !== GOOGLE_CLIENT_ID || !info.sub || info.email_verified !== "true" || !info.email) {
+    throw Object.assign(new Error("google_identity_not_verified"), { status: 401 });
+  }
+  return { sub: String(info.sub), email: String(info.email).slice(0, 254), name: cleanText(info.name || info.given_name || "Caçador", 80), picture: /^https:\/\//.test(info.picture || "") ? String(info.picture).slice(0, 1000) : "" };
+}
+
 function json(res, status, body) {
   const data = Buffer.from(JSON.stringify(body));
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": data.length, "cache-control": "no-store" });
@@ -55,11 +137,55 @@ function contentType(file) {
   const ext = path.extname(file).toLowerCase();
   return ({ ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml" })[ext] || "application/octet-stream";
 }
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) return json(res, 200, { status: "ok", service: "destino-dos-cacadores", uptimeSeconds: Math.floor(process.uptime()), activeRooms: rooms.size, connectedPlayers: io.engine.clientsCount });
+  if (url.pathname === "/api/status" && (req.method === "GET" || req.method === "HEAD")) return json(res, 200, { status: "online", maxPlayersPerRoom: MAX_PLAYERS, activeRooms: rooms.size, connectedPlayers: io.engine.clientsCount });
+  if (url.pathname === "/api/account/config" && (req.method === "GET" || req.method === "HEAD")) return json(res, 200, { googleClientId: GOOGLE_CLIENT_ID, configured: !!GOOGLE_CLIENT_ID });
+  if (url.pathname === "/api/auth/google" && req.method === "POST") {
+    try {
+      const body = await readRequestBody(req, 20000);
+      const user = await verifyGoogleCredential(body.credential);
+      const existing = playerSaves[user.sub];
+      const profile = { sub: user.sub, email: user.email, name: user.name, picture: user.picture };
+      if (existing) existing.profile = profile;
+      const token = createSession(user);
+      return json(res, 200, { token, profile, hasSave: !!existing?.save, updatedAt: existing?.updatedAt || null });
+    } catch (err) {
+      console.error("Falha no login Google:", err.message);
+      return json(res, err.status || 500, { error: err.message || "authentication_failed" });
+    }
+  }
+  if (url.pathname === "/api/save" && req.method === "GET") {
+    const user = requestUser(req);
+    if (!user) return json(res, 401, { error: "unauthorized" });
+    const record = playerSaves[user.sub];
+    return json(res, 200, { save: record?.save || null, profile: record?.profile || { sub: user.sub, email: user.email, name: user.name }, updatedAt: record?.updatedAt || null });
+  }
+  if (url.pathname === "/api/save" && req.method === "PUT") {
+    const user = requestUser(req);
+    if (!user) return json(res, 401, { error: "unauthorized" });
+    try {
+      const body = await readRequestBody(req, 2 * 1024 * 1024);
+      if (!body.save || typeof body.save !== "object" || !body.save.player || typeof body.save.player !== "object") return json(res, 400, { error: "invalid_save" });
+      const previous = playerSaves[user.sub];
+      playerSaves[user.sub] = {
+        profile: previous?.profile || { sub: user.sub, email: user.email, name: user.name },
+        save: body.save,
+        updatedAt: new Date().toISOString()
+      };
+      try { persistPlayerSaves(); }
+      catch (err) {
+        if (previous) playerSaves[user.sub] = previous; else delete playerSaves[user.sub];
+        console.error("Falha ao persistir save:", err);
+        return json(res, 500, { error: "save_storage_failed" });
+      }
+      return json(res, 200, { ok: true, updatedAt: playerSaves[user.sub].updatedAt });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message || "invalid_request" });
+    }
+  }
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, { error: "method_not_allowed" });
-  if (url.pathname === "/health") return json(res, 200, { status: "ok", service: "destino-dos-cacadores", uptimeSeconds: Math.floor(process.uptime()), activeRooms: rooms.size, connectedPlayers: io.engine.clientsCount });
-  if (url.pathname === "/api/status") return json(res, 200, { status: "online", maxPlayersPerRoom: MAX_PLAYERS, activeRooms: rooms.size, connectedPlayers: io.engine.clientsCount });
   let decoded;
   try { decoded = decodeURIComponent(url.pathname); } catch { return json(res, 400, { error: "invalid_path" }); }
   const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
