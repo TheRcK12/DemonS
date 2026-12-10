@@ -302,6 +302,14 @@ button.cooling:after{content:attr(data-cd);position:absolute;right:4px;top:3px;p
  </div>
  <div class="row" style="margin-top:12px"><button id="pvpClose" style="width:100%">Fechar</button></div>
 </div></div>
+<div id="pvpCombatHud" style="display:none;position:fixed;z-index:25;top:14px;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));padding:12px 16px;border:1px solid rgba(224,190,126,.75);border-radius:12px;background:rgba(20,17,16,.94);box-shadow:0 8px 30px #0009;color:#f6e8cf;pointer-events:auto">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+  <div style="min-width:0;flex:1"><small style="display:block;color:#d7b77d;letter-spacing:1px">VOCÊ</small><b id="pvpHudOwnName">Caçador</b><div style="font-size:12px" id="pvpHudOwnHp">100 / 100 HP</div></div>
+  <b style="color:#d7b77d">VS</b>
+  <div style="min-width:0;flex:1;text-align:right"><small style="display:block;color:#d7b77d;letter-spacing:1px">ADVERSÁRIO</small><b id="pvpHudEnemyName">Caçador</b><div style="font-size:12px" id="pvpHudEnemyHp">100 / 100 HP</div></div>
+  <button id="pvpHudLeave" class="danger" style="white-space:nowrap">Encerrar</button>
+ </div>
+</div>
 <div class="modal" id="multiplayerModal" style="z-index:30"><div class="modalbox mp-modalbox">
  <h2>✦ Cooperativo Online ✦</h2>
  <p id="mpStatus" class="mp-status">Verificando conexão com o servidor...</p>
@@ -2399,13 +2407,13 @@ function pvpBegin(data){
  enemies=[];bloodArts=[];mission=null;crowFlight=null;crowTime=0;paused=false;
  const remoteSpawn=spawn.x<900?{x:1120,y:760}:{x:820,y:760};
  pvpOpponent={...(data.opponent||{}),id:data.opponent?.id,name:data.opponent?.name||data.opponent?.username||'Adversário',area:'forest',x:remoteSpawn.x,y:remoteSpawn.y,targetX:remoteSpawn.x,targetY:remoteSpawn.y,hp:data.opponent?.hp||data.opponent?.maxHp||100,maxHp:data.opponent?.maxHp||100};
- $('pvpInvitePanel').style.display='none';$('pvpIncomingPanel').style.display='none';$('pvpActivePanel').style.display='block';$('pvpOwnName').textContent=hunterName();$('pvpEnemyName').textContent=pvpOpponent.name;pvpStatus('Duelo iniciado. Boa luta.','online');$('pvpModal').classList.add('open');updateUI();
+ $('pvpInvitePanel').style.display='none';$('pvpIncomingPanel').style.display='none';$('pvpActivePanel').style.display='none';$('pvpOwnName').textContent=hunterName();$('pvpEnemyName').textContent=pvpOpponent.name;$('pvpHudOwnName').textContent=hunterName();$('pvpHudEnemyName').textContent=pvpOpponent.name;$('pvpCombatHud').style.display='block';$('pvpModal').classList.remove('open');pvpStatus('Duelo iniciado. Boa luta.','online');updateUI();
 }
 function pvpFinish(result){
  if(!pvpMatch)return;
  const wasMatch=pvpMatch;pvpMatch=null;pvpOpponent=null;
  if(pvpReturnState){area=pvpReturnState.area;player.x=pvpReturnState.x;player.y=pvpReturnState.y;player.hp=pvpReturnState.hp;player.st=pvpReturnState.st;enemies=pvpReturnState.enemies;bloodArts=pvpReturnState.bloodArts;mission=pvpReturnState.mission;missionCount=pvpReturnState.missionCount;gameMinutesTotal=pvpReturnState.gameMinutesTotal;worldTime=pvpReturnState.worldTime;paused=pvpReturnState.paused;pvpReturnState=null;}
- $('pvpActivePanel').style.display='none';$('pvpIncomingPanel').style.display='none';$('pvpInvitePanel').style.display='block';$('pvpModal').classList.remove('open');
+ $('pvpActivePanel').style.display='none';$('pvpIncomingPanel').style.display='none';$('pvpInvitePanel').style.display='block';$('pvpModal').classList.remove('open');$('pvpCombatHud').style.display='none';
  const won=result?.winnerId===mpSocket?.id;
  toast(result?.reason==='Nocaute'?(won?'Você venceu o duelo!':'Você foi derrotado no duelo.'):(result?.reason||'Duelo encerrado.'));
  pvpStatus(won?'Vitória no duelo.':'Duelo encerrado.');updateUI();
@@ -2414,8 +2422,8 @@ function pvpFrame(dt,now){
  if(!pvpMatch)return;
  if(pvpOpponent){const blend=Math.min(1,dt*16);pvpOpponent.x+=(pvpOpponent.targetX-pvpOpponent.x)*blend;pvpOpponent.y+=(pvpOpponent.targetY-pvpOpponent.y)*blend;}
  if(mpSocket?.connected&&now-pvpLastSend>65){pvpLastSend=now;mpSocket.emit('pvp:move',mpBuildPlayerState());}
- $('pvpOwnHp').textContent=Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp||100)+' HP';
- $('pvpEnemyHp').textContent=Math.ceil(pvpOpponent?.hp||0)+' / '+Math.ceil(pvpOpponent?.maxHp||100)+' HP';
+ const ownHp=Math.ceil(player.hp)+' / '+Math.ceil(player.maxHp||100)+' HP',enemyHp=Math.ceil(pvpOpponent?.hp||0)+' / '+Math.ceil(pvpOpponent?.maxHp||100)+' HP';
+ $('pvpOwnHp').textContent=ownHp;$('pvpEnemyHp').textContent=enemyHp;$('pvpHudOwnHp').textContent=ownHp;$('pvpHudEnemyHp').textContent=enemyHp;
 }
 function pvpInviteSend(){
  const username=String($('pvpUsername').value||'').trim();if(!username){pvpStatus('Digite o nome de usuário do adversário.','offline');return;}
@@ -2455,7 +2463,7 @@ if(typeof io==='function'){
  setInterval(()=>{const previous=sessionStorage.getItem('kimetsuMpRoom');if(previous&&mpSocket?.connected&&player.characterCreated&&!mpRoomJoined)mpJoinRoom(previous,true);},1200);
  mpSocket.on('room:closed',()=>{mpRoomJoined=false;mpIsHost=false;mpRoomCode='';mpHostId='';mpRemotePlayers.clear();sessionStorage.removeItem('kimetsuMpRoom');mpRenderRoom();mpStatus('A sala foi encerrada porque todos saíram.','offline');});
 }else{mpStatus('Multiplayer disponível quando o jogo for aberto pelo servidor Railway.','offline');}
-$('pvpHudBtn').onclick=pvpOpen;$('pvpInviteSend').onclick=pvpInviteSend;$('pvpAccept').onclick=()=>pvpRespond(true);$('pvpDecline').onclick=()=>pvpRespond(false);$('pvpLeave').onclick=()=>{if(pvpMatch&&mpSocket?.connected)mpSocket.emit('pvp:leave');};$('pvpClose').onclick=()=>{if(pvpMatch){toast('O duelo continua. Use Encerrar duelo para sair.');return;}$('pvpModal').classList.remove('open');};
+$('pvpHudBtn').onclick=pvpOpen;$('pvpHudLeave').onclick=()=>{if(pvpMatch&&mpSocket?.connected)mpSocket.emit('pvp:leave');};$('pvpInviteSend').onclick=pvpInviteSend;$('pvpAccept').onclick=()=>pvpRespond(true);$('pvpDecline').onclick=()=>pvpRespond(false);$('pvpLeave').onclick=()=>{if(pvpMatch&&mpSocket?.connected)mpSocket.emit('pvp:leave');};$('pvpClose').onclick=()=>{if(pvpMatch){toast('O duelo continua. Use Encerrar duelo para sair.');return;}$('pvpModal').classList.remove('open');};
 $('multiplayerBtn').onclick=()=>{$('multiplayerModal').classList.add('open');if(!mpSocket)mpStatus('Abra o endereço público do Railway para habilitar o cooperativo.','offline');else if(mpSocket.connected)mpStatus(mpRoomJoined?'Sala '+mpRoomCode+' conectada.':'Conectado ao servidor. Crie ou entre em uma sala.','online');else mpConnect();};
 $('mpClose').onclick=()=>$('multiplayerModal').classList.remove('open');
 $('mpCreate').onclick=mpCreateRoom;
