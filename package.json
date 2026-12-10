@@ -11,6 +11,7 @@
     "check": "node --check server.js"
   },
   "dependencies": {
-    "socket.io": "4.8.4"
+    "socket.io": "4.8.4",
+    "pg": "^8.16.3"
   }
 }
