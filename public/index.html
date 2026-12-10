@@ -302,6 +302,15 @@ button.cooling:after{content:attr(data-cd);position:absolute;right:4px;top:3px;p
  </div>
  <div class="row" style="margin-top:12px"><button id="pvpClose" style="width:100%">Fechar</button></div>
 </div></div>
+<div id="pvpResultOverlay" style="display:none;position:fixed;inset:0;z-index:100;align-items:center;justify-content:center;padding:20px;background:rgba(5,8,10,.76);backdrop-filter:blur(4px);pointer-events:auto">
+ <div style="width:min(440px,100%);padding:28px 24px;text-align:center;background:linear-gradient(145deg,#f1e1b9,#d8bd83);border:4px double #76532e;box-shadow:inset 0 0 0 3px #f8edcf,0 18px 55px #000c;color:#3d2b1b;font-family:Georgia,serif">
+  <div id="pvpResultMark" style="font-size:38px;line-height:1;margin-bottom:8px">⚔</div>
+  <div id="pvpResultEyebrow" style="font-size:11px;font-weight:900;letter-spacing:.2em;color:#76542e">RESULTADO DO DUELO</div>
+  <h2 id="pvpResultTitle" style="font-size:30px;margin:9px 0 6px;color:#3d2918">VITÓRIA!</h2>
+  <p id="pvpResultDetail" style="font-size:16px;margin:0 0 20px;color:#60472c">Vencedor: ...</p>
+  <button id="pvpResultClose" class="primary" style="min-width:150px;padding:10px 18px">Continuar</button>
+ </div>
+</div>
 <div id="pvpCombatHud" style="display:none;position:fixed;z-index:25;top:14px;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));padding:12px 16px;border:1px solid rgba(224,190,126,.75);border-radius:12px;background:rgba(20,17,16,.94);box-shadow:0 8px 30px #0009;color:#f6e8cf;pointer-events:auto">
  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
   <div style="min-width:0;flex:1"><small style="display:block;color:#d7b77d;letter-spacing:1px">VOCÊ</small><b id="pvpHudOwnName">Caçador</b><div style="font-size:12px" id="pvpHudOwnHp">100 / 100 HP</div></div>
@@ -2411,12 +2420,21 @@ function pvpBegin(data){
 }
 function pvpFinish(result){
  if(!pvpMatch)return;
- const wasMatch=pvpMatch;pvpMatch=null;pvpOpponent=null;
+ const opponentName=pvpOpponent?.name||'Adversário';
+ const won=result?.winnerId===mpSocket?.id;
+ const hasWinner=!!result?.winnerId;
+ const winnerName=hasWinner?(won?hunterName():opponentName):'Sem vencedor';
+ pvpMatch=null;pvpOpponent=null;
  if(pvpReturnState){area=pvpReturnState.area;player.x=pvpReturnState.x;player.y=pvpReturnState.y;player.hp=pvpReturnState.hp;player.st=pvpReturnState.st;enemies=pvpReturnState.enemies;bloodArts=pvpReturnState.bloodArts;mission=pvpReturnState.mission;missionCount=pvpReturnState.missionCount;gameMinutesTotal=pvpReturnState.gameMinutesTotal;worldTime=pvpReturnState.worldTime;paused=pvpReturnState.paused;pvpReturnState=null;}
  $('pvpActivePanel').style.display='none';$('pvpIncomingPanel').style.display='none';$('pvpInvitePanel').style.display='block';$('pvpModal').classList.remove('open');$('pvpCombatHud').style.display='none';
- const won=result?.winnerId===mpSocket?.id;
- toast(result?.reason==='Nocaute'?(won?'Você venceu o duelo!':'Você foi derrotado no duelo.'):(result?.reason||'Duelo encerrado.'));
- pvpStatus(won?'Vitória no duelo.':'Duelo encerrado.');updateUI();
+ $('pvpResultTitle').textContent=hasWinner?(won?'VITÓRIA!':'DERROTA!'):'DUELO ENCERRADO';
+ $('pvpResultMark').textContent=hasWinner?(won?'🏆':'⚔'):'✦';
+ $('pvpResultEyebrow').textContent=result?.reason==='Nocaute'?'RESULTADO POR NOCAUTE':'RESULTADO DO DUELO';
+ $('pvpResultDetail').textContent=hasWinner?'Vencedor: '+winnerName:(result?.reason||'O duelo foi encerrado sem vencedor.');
+ $('pvpResultOverlay').style.display='flex';
+ pvpStatus(won?'Vitória no duelo.':(hasWinner?'Derrota no duelo.':'Duelo encerrado.'));
+ toast(hasWinner?(won?'Você venceu o duelo!':'Você perdeu o duelo.'):(result?.reason||'Duelo encerrado.'));
+ updateUI();
 }
 function pvpFrame(dt,now){
  if(!pvpMatch)return;
@@ -2463,7 +2481,7 @@ if(typeof io==='function'){
  setInterval(()=>{const previous=sessionStorage.getItem('kimetsuMpRoom');if(previous&&mpSocket?.connected&&player.characterCreated&&!mpRoomJoined)mpJoinRoom(previous,true);},1200);
  mpSocket.on('room:closed',()=>{mpRoomJoined=false;mpIsHost=false;mpRoomCode='';mpHostId='';mpRemotePlayers.clear();sessionStorage.removeItem('kimetsuMpRoom');mpRenderRoom();mpStatus('A sala foi encerrada porque todos saíram.','offline');});
 }else{mpStatus('Multiplayer disponível quando o jogo for aberto pelo servidor Railway.','offline');}
-$('pvpHudBtn').onclick=pvpOpen;$('pvpHudLeave').onclick=()=>{if(pvpMatch&&mpSocket?.connected)mpSocket.emit('pvp:leave');};$('pvpInviteSend').onclick=pvpInviteSend;$('pvpAccept').onclick=()=>pvpRespond(true);$('pvpDecline').onclick=()=>pvpRespond(false);$('pvpLeave').onclick=()=>{if(pvpMatch&&mpSocket?.connected)mpSocket.emit('pvp:leave');};$('pvpClose').onclick=()=>{if(pvpMatch){toast('O duelo continua. Use Encerrar duelo para sair.');return;}$('pvpModal').classList.remove('open');};
+$('pvpHudBtn').onclick=pvpOpen;$('pvpResultClose').onclick=()=>{$('pvpResultOverlay').style.display='none'};$('pvpHudLeave').onclick=()=>{if(pvpMatch&&mpSocket?.connected)mpSocket.emit('pvp:leave');};$('pvpInviteSend').onclick=pvpInviteSend;$('pvpAccept').onclick=()=>pvpRespond(true);$('pvpDecline').onclick=()=>pvpRespond(false);$('pvpLeave').onclick=()=>{if(pvpMatch&&mpSocket?.connected)mpSocket.emit('pvp:leave');};$('pvpClose').onclick=()=>{if(pvpMatch){toast('O duelo continua. Use Encerrar duelo para sair.');return;}$('pvpModal').classList.remove('open');};
 $('multiplayerBtn').onclick=()=>{$('multiplayerModal').classList.add('open');if(!mpSocket)mpStatus('Abra o endereço público do Railway para habilitar o cooperativo.','offline');else if(mpSocket.connected)mpStatus(mpRoomJoined?'Sala '+mpRoomCode+' conectada.':'Conectado ao servidor. Crie ou entre em uma sala.','online');else mpConnect();};
 $('mpClose').onclick=()=>$('multiplayerModal').classList.remove('open');
 $('mpCreate').onclick=mpCreateRoom;
