@@ -2365,6 +2365,7 @@ function pvpOpen(){if(!player.characterCreated){toast('Crie seu personagem antes
 function pvpSendAttack(damage,range){if(!pvpMatch||!pvpOpponent||!mpSocket?.connected)return;mpSocket.emit('pvp:attack',{targetId:pvpOpponent.id,damage:Math.min(180,Math.max(1,Number(damage)||1)),range:Math.min(230,Math.max(20,Number(range)||100))});}
 function pvpBegin(data){
  if(pvpMatch)return;
+ if(mpRoomJoined){mpLeaveRoom();toast('Você saiu da sala cooperativa para entrar na arena PVP.');}
  pvpReturnState={area,x:player.x,y:player.y,hp:player.hp,st:player.st,enemies,bloodArts,mission,missionCount,gameMinutesTotal,worldTime,paused};
  pvpMatch=data.matchId;const spawn=data.spawn||{x:820,y:760};area='forest';player.x=spawn.x;player.y=spawn.y;player.hp=player.maxHp||100;player.st=player.maxSt||100;player.inv=0;player.deathTimer=0;player.pendingUpperMoonOffer=null;
  enemies=[];bloodArts=[];mission=null;crowFlight=null;crowTime=0;paused=false;
