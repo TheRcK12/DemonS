@@ -314,11 +314,16 @@ io.on("connection", (socket) => {
     if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
       return ack?.({ ok: false, error: "Código administrativo incorreto." });
     }
+    const previousSaves = playerSaves;
     saveResetEpoch += 1;
+    playerSaves = {};
     try {
       persistSaveResetEpoch();
+      persistPlayerSaves();
     } catch (err) {
       saveResetEpoch -= 1;
+      playerSaves = previousSaves;
+      try { persistSaveResetEpoch(); persistPlayerSaves(); } catch (rollbackErr) { console.error("Falha ao restaurar dados após erro no reset:", rollbackErr); }
       console.error("Falha ao persistir o reset global:", err);
       return ack?.({ ok: false, error: "Não foi possível gravar o reset global. Verifique o Volume /data no Railway." });
     }
