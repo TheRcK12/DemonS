@@ -5,6 +5,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { Server } = require("socket.io");
 const { Pool } = require("pg");
+const { promisify } = require("node:util");
+const scryptAsync = promisify(crypto.scrypt);
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
@@ -87,7 +89,16 @@ async function initializeDatabase() {
       save_data JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS game_accounts (
+      id BIGSERIAL PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS game_saves (
+      account_id BIGINT PRIMARY KEY REFERENCES game_accounts(id) ON DELETE CASCADE,
+      save_data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
     CREATE INDEX IF NOT EXISTS player_saves_updated_at_idx ON player_saves(updated_at);
+    CREATE INDEX IF NOT EXISTS game_saves_updated_at_idx ON game_saves(updated_at);
   `);
   await migrateLegacyJsonSaves();
   console.log("PostgreSQL conectado; tabelas verificadas e migração legada concluída.");
@@ -174,16 +185,31 @@ function readRequestBody(req, maxBytes = 2 * 1024 * 1024) {
     req.on("error", reject);
   });
 }
-async function verifyGoogleCredential(idToken) {
-  if (!GOOGLE_CLIENT_ID) throw Object.assign(new Error("google_not_configured"), { status: 503 });
-  if (typeof idToken !== "string" || idToken.length > 12000) throw Object.assign(new Error("invalid_google_credential"), { status: 400 });
-  const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
-  if (!response.ok) throw Object.assign(new Error("google_token_rejected"), { status: 401 });
-  const info = await response.json();
-  if (info.aud !== GOOGLE_CLIENT_ID || !info.sub || info.email_verified !== "true" || !info.email) {
-    throw Object.assign(new Error("google_identity_not_verified"), { status: 401 });
-  }
-  return { sub: String(info.sub), email: String(info.email).slice(0, 254), name: cleanText(info.name || info.given_name || "Caçador", 80), picture: /^https:\/\//.test(info.picture || "") ? String(info.picture).slice(0, 1000) : "" };
+function normalizeUsername(value) {
+  const username=String(value||"").trim().toLowerCase();
+  if(!/^[a-z0-9_]{3,20}$/.test(username)) throw Object.assign(new Error("username_invalid"),{status:400});
+  return username;
+}
+async function hashPassword(password) {
+  if(typeof password!=="string"||password.length<8||password.length>128) throw Object.assign(new Error("password_invalid"),{status:400});
+  const salt=crypto.randomBytes(16), hash=Buffer.from(await scryptAsync(password,salt,64));
+  return "scrypt$"+salt.toString("base64url")+"$"+hash.toString("base64url");
+}
+async function verifyPassword(password,stored) {
+  try { const p=String(stored).split("$"); if(p.length!==3||p[0]!=="scrypt")return false;
+    const salt=Buffer.from(p[1],"base64url"), expected=Buffer.from(p[2],"base64url");
+    if(!salt.length||expected.length!==64)return false;
+    const actual=Buffer.from(await scryptAsync(password,salt,64));return crypto.timingSafeEqual(actual,expected);
+  } catch{return false;}
+}
+function accountSession(username){return createSession({sub:username,name:username,email:"",picture:""});}
+async function loadGameSave(id){const r=await dbPool.query("SELECT save_data,updated_at FROM game_saves WHERE account_id=$1",[id]);return r.rows[0]||null;}
+async function saveGameData(id,save){const r=await dbPool.query("INSERT INTO game_saves(account_id,save_data,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT(account_id) DO UPDATE SET save_data=EXCLUDED.save_data,updated_at=NOW() RETURNING updated_at",[id,JSON.stringify(save)]);return r.rows[0].updated_at;}
+async function importLegacySave(account,legacyToken,clientSave){
+  let save=clientSave&&typeof clientSave==="object"?clientSave:null;
+  const legacy=legacyToken?verifySession(legacyToken):null;
+  if(legacy?.sub){const old=await dbPool.query("SELECT save_data FROM player_saves WHERE google_sub=$1",[legacy.sub]);if(old.rows[0]?.save_data)save=old.rows[0].save_data;}
+  if(save?.player&&typeof save.player==="object")await dbPool.query("INSERT INTO game_saves(account_id,save_data) VALUES($1,$2::jsonb) ON CONFLICT(account_id) DO NOTHING",[account.id,JSON.stringify(save)]);
 }
 
 function json(res, status, body) {
@@ -199,71 +225,37 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) return json(res, 200, { status: "ok", service: "destino-dos-cacadores", uptimeSeconds: Math.floor(process.uptime()), activeRooms: rooms.size, connectedPlayers: io.engine.clientsCount });
   if (url.pathname === "/api/status" && (req.method === "GET" || req.method === "HEAD")) return json(res, 200, { status: "online", maxPlayersPerRoom: MAX_PLAYERS, activeRooms: rooms.size, connectedPlayers: io.engine.clientsCount });
-  if (url.pathname === "/api/account/config" && (req.method === "GET" || req.method === "HEAD")) return json(res, 200, { googleClientId: GOOGLE_CLIENT_ID, configured: !!GOOGLE_CLIENT_ID });
-  if (url.pathname === "/api/auth/google" && req.method === "POST") {
-    try {
-      const body = await readRequestBody(req, 20000);
-      const user = await verifyGoogleCredential(body.credential);
-      const profile = { sub: user.sub, email: user.email, name: user.name, picture: user.picture };
-      await dbPool.query(
-        "INSERT INTO accounts (google_sub,email,display_name,picture) VALUES ($1,$2,$3,$4) ON CONFLICT (google_sub) DO UPDATE SET email=EXCLUDED.email,display_name=EXCLUDED.display_name,picture=EXCLUDED.picture,updated_at=NOW()",
-        [user.sub,user.email,user.name,user.picture]
-      );
-      const existing = await dbPool.query("SELECT updated_at FROM player_saves WHERE google_sub=$1", [user.sub]);
-      const token = createSession(user);
-      return json(res, 200, { token, profile, hasSave: existing.rowCount > 0, updatedAt: existing.rows[0]?.updated_at || null });
-    } catch (err) {
-      console.error("Falha no login Google:", err.message);
-      return json(res, err.status || 500, { error: err.message || "authentication_failed" });
-    }
+  if(url.pathname==="/api/auth/register"&&req.method==="POST"){
+    try{
+      const body=await readRequestBody(req,2*1024*1024), username=normalizeUsername(body.username), passwordHash=await hashPassword(body.password);
+      const result=await dbPool.query("INSERT INTO game_accounts(username,password_hash) VALUES($1,$2) RETURNING id,username",[username,passwordHash]);
+      const account=result.rows[0]; await importLegacySave(account,body.legacyToken,body.save);
+      const saved=await loadGameSave(account.id);
+      return json(res,201,{token:accountSession(username),profile:{username},hasSave:!!saved,updatedAt:saved?.updated_at||null});
+    }catch(err){return json(res,err.code==="23505"?409:(err.status||400),{error:err.code==="23505"?"username_taken":(err.message||"registration_failed")});}
   }
-  if (url.pathname === "/api/save" && req.method === "GET") {
-    const user = requestUser(req);
-    if (!user) return json(res, 401, { error: "unauthorized" });
-    try {
-      const result = await dbPool.query(
-        "SELECT a.google_sub,a.email,a.display_name,a.picture,s.save_data,s.updated_at FROM accounts a LEFT JOIN player_saves s ON s.google_sub=a.google_sub WHERE a.google_sub=$1",
-        [user.sub]
-      );
-      const row = result.rows[0];
-      return json(res, 200, {
-        save: row?.save_data || null,
-        profile: row ? { sub: row.google_sub, email: row.email, name: row.display_name, picture: row.picture } : { sub: user.sub, email: user.email, name: user.name },
-        updatedAt: row?.updated_at || null
-      });
-    } catch (err) {
-      console.error("Falha ao carregar save do PostgreSQL:", err);
-      return json(res, 503, { error: "save_database_unavailable" });
-    }
+  if(url.pathname==="/api/auth/login"&&req.method==="POST"){
+    try{
+      const body=await readRequestBody(req,20000),username=normalizeUsername(body.username);
+      if(typeof body.password!=="string"||body.password.length>128)return json(res,401,{error:"invalid_credentials"});
+      const r=await dbPool.query("SELECT id,username,password_hash FROM game_accounts WHERE username=$1",[username]),a=r.rows[0];
+      if(!a||!(await verifyPassword(body.password,a.password_hash)))return json(res,401,{error:"invalid_credentials"});
+      const saved=await loadGameSave(a.id);
+      return json(res,200,{token:accountSession(username),profile:{username},hasSave:!!saved,updatedAt:saved?.updated_at||null});
+    }catch(err){return json(res,err.status||400,{error:err.message||"login_failed"});}
   }
-  if (url.pathname === "/api/save" && req.method === "PUT") {
-    const user = requestUser(req);
-    if (!user) return json(res, 401, { error: "unauthorized" });
-    try {
-      const body = await readRequestBody(req, 2 * 1024 * 1024);
-      if (!body.save || typeof body.save !== "object" || !body.save.player || typeof body.save.player !== "object") return json(res, 400, { error: "invalid_save" });
-      const client = await dbPool.connect();
-      try {
-        await client.query("BEGIN");
-        await client.query(
-          "INSERT INTO accounts (google_sub,email,display_name) VALUES ($1,$2,$3) ON CONFLICT (google_sub) DO UPDATE SET email=EXCLUDED.email,updated_at=NOW()",
-          [user.sub,user.email || "unknown@legacy.invalid",user.name || "Caçador"]
-        );
-        const saved = await client.query(
-          "INSERT INTO player_saves (google_sub,save_data,updated_at) VALUES ($1,$2::jsonb,NOW()) ON CONFLICT (google_sub) DO UPDATE SET save_data=EXCLUDED.save_data,updated_at=NOW() RETURNING updated_at",
-          [user.sub,JSON.stringify(body.save)]
-        );
-        await client.query("COMMIT");
-        return json(res, 200, { ok: true, updatedAt: saved.rows[0].updated_at });
-      } catch (err) {
-        await client.query("ROLLBACK");
-        throw err;
-      } finally {
-        client.release();
-      }
-    } catch (err) {
-      return json(res, err.status || 400, { error: err.message || "invalid_request" });
-    }
+  if(url.pathname==="/api/save"&&req.method==="GET"){
+    const user=requestUser(req);if(!user)return json(res,401,{error:"unauthorized"});
+    try{const a=await dbPool.query("SELECT id,username FROM game_accounts WHERE username=$1",[user.sub]);if(!a.rows[0])return json(res,401,{error:"unauthorized"});
+      const saved=await loadGameSave(a.rows[0].id);return json(res,200,{save:saved?.save_data||null,profile:{username:a.rows[0].username},updatedAt:saved?.updated_at||null});
+    }catch(err){console.error("Falha ao carregar save:",err);return json(res,503,{error:"save_database_unavailable"});}
+  }
+  if(url.pathname==="/api/save"&&req.method==="PUT"){
+    const user=requestUser(req);if(!user)return json(res,401,{error:"unauthorized"});
+    try{const body=await readRequestBody(req,2*1024*1024);if(!body.save||typeof body.save!=="object"||!body.save.player||typeof body.save.player!=="object")return json(res,400,{error:"invalid_save"});
+      const a=await dbPool.query("SELECT id FROM game_accounts WHERE username=$1",[user.sub]);if(!a.rows[0])return json(res,401,{error:"unauthorized"});
+      const updatedAt=await saveGameData(a.rows[0].id,body.save);return json(res,200,{ok:true,updatedAt});
+    }catch(err){console.error("Falha ao salvar:",err);return json(res,err.status||400,{error:err.message||"save_failed"});}
   }
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, { error: "method_not_allowed" });
   let decoded;
@@ -399,6 +391,7 @@ io.on("connection", (socket) => {
     try {
       persistSaveResetEpoch();
       await dbPool.query("DELETE FROM player_saves");
+      await dbPool.query("DELETE FROM game_saves");
     } catch (err) {
       saveResetEpoch = previousEpoch;
       try { persistSaveResetEpoch(); } catch (rollbackErr) { console.error("Falha ao restaurar época após erro no reset:", rollbackErr); }
