@@ -50,8 +50,7 @@ try {
 }
 
 
-// Contas Google e saves persistentes dos jogadores (Railway Volume em /data).
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
+// Contas locais e saves persistentes no PostgreSQL.
 const PLAYER_SAVE_FILE = process.env.PLAYER_SAVE_FILE || "/data/player-saves.json";
 const SESSION_SECRET_FILE = process.env.SESSION_SECRET_FILE || "/data/session-secret.key";
 let sessionSecret = process.env.SESSION_SECRET || "";
