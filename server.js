@@ -19,6 +19,17 @@ const AREAS = new Set(["forest", "house", "cave", "isolated", "village", "mounta
 const SWORD_MOTIONS = new Set(["horizontal", "vertical", "rising", "falling", "overhead", "thrust", "reverse", "double", "hook", "crescent", "spin", "wave", "figure8"]);
 const rooms = new Map();
 const sockets = new Map();
+const pvpInvites = new Map();
+const pvpMatches = new Map();
+function pvpEnd(matchId, winnerId = null, reason = 'Duelo encerrado') {
+  const match = pvpMatches.get(matchId); if (!match) return;
+  pvpMatches.delete(matchId);
+  for (const id of match.players.keys()) {
+    const peer = io.sockets.sockets.get(id);
+    if (peer) { peer.data.pvpMatchId = null; peer.emit('pvp:ended', { winnerId, reason }); }
+  }
+}
+
 let globalCooldownBypass = false;
 let globalCooldownTimer = null;
 const GLOBAL_COOLDOWN_DURATION_MS = 2 * 60 * 1000;
@@ -309,7 +320,7 @@ function sanitizePlayer(input, previous = null) {
     x, y,
     faceX: cleanNumber(s.faceX, 1, -1, 1), faceY: cleanNumber(s.faceY, 0, -1, 1), dir: cleanNumber(s.dir, 1, -1, 1),
     walking: !!s.walking,
-    hp: cleanNumber(s.hp, 100, 0, 10000), inv: cleanNumber(s.inv, 0, 0, 5), endurance: cleanNumber(s.endurance, 5, 1, 100), waterDepth: cleanNumber(s.waterDepth, 0, 0, 2),
+    hp: cleanNumber(s.hp, 100, 0, 10000), maxHp: cleanNumber(s.maxHp, 100, 1, 10000), st: cleanNumber(s.st, 100, 0, 10000), maxSt: cleanNumber(s.maxSt, 100, 1, 10000), inv: cleanNumber(s.inv, 0, 0, 5), endurance: cleanNumber(s.endurance, 5, 1, 100), waterDepth: cleanNumber(s.waterDepth, 0, 0, 2),
     visual: {
       hair: cleanHex(visual.hair, "#302b2c"), robe: cleanHex(visual.robe, "#46515a"), trim: cleanHex(visual.trim, "#c1b7a7"),
       pattern: cleanHex(visual.pattern, "#ffffff"), breath: cleanHex(visual.breath, "#58b4ed"), ornament: cleanText(visual.ornament, 20) || "plain"
@@ -387,7 +398,67 @@ io.use(async (socket, next) => {
 
 io.on("connection", (socket) => {
   socket.data.roomCode = null;
+  socket.data.pvpMatchId = null;
   socket.emit("save:epoch", { epoch: saveResetEpoch });
+  socket.on("pvp:invite", (payload, ack) => {
+    const username = cleanText(payload?.username, 20).toLowerCase();
+    if (!username || username === String(socket.data.username || "").toLowerCase()) return ack?.({ ok: false, error: "Informe outro nome de usuário." });
+    if (socket.data.pvpMatchId) return ack?.({ ok: false, error: "Você já está em um duelo." });
+    const target = [...io.sockets.sockets.values()].find(peer => String(peer.data.username || "").toLowerCase() === username && peer.connected);
+    if (!target) return ack?.({ ok: false, error: "Esse jogador não está online." });
+    if (target.data.pvpMatchId) return ack?.({ ok: false, error: "Esse jogador já está em um duelo." });
+    const inviteId = crypto.randomBytes(12).toString("hex");
+    const senderState = sanitizePlayer(payload?.player);
+    pvpInvites.set(inviteId, { fromId: socket.id, toId: target.id, fromName: socket.data.username, fromState: senderState, expiresAt: Date.now() + 60000 });
+    target.emit("pvp:invited", { inviteId, fromName: socket.data.username, fromState: senderState });
+    ack?.({ ok: true, message: "Convite enviado." });
+  });
+  socket.on("pvp:respond", (payload, ack) => {
+    const invite = pvpInvites.get(String(payload?.inviteId || ""));
+    if (!invite || invite.toId !== socket.id || invite.expiresAt < Date.now()) return ack?.({ ok: false, error: "Esse convite expirou." });
+    pvpInvites.delete(String(payload.inviteId));
+    const sender = io.sockets.sockets.get(invite.fromId);
+    if (!sender || !sender.connected) return ack?.({ ok: false, error: "O desafiante desconectou." });
+    if (payload?.accept !== true) { sender.emit("pvp:invite-result", { accepted: false, username: socket.data.username }); return ack?.({ ok: true }); }
+    if (socket.data.pvpMatchId || sender.data.pvpMatchId) return ack?.({ ok: false, error: "Um dos jogadores já está em duelo." });
+    const matchId = crypto.randomBytes(10).toString("hex");
+    const challenger = { id: sender.id, username: sender.data.username, state: invite.fromState, hp: invite.fromState.maxHp, maxHp: invite.fromState.maxHp, lastAttack: 0, invUntil: 0 };
+    const opponentState = sanitizePlayer(payload?.player);
+    const opponent = { id: socket.id, username: socket.data.username, state: opponentState, hp: opponentState.maxHp, maxHp: opponentState.maxHp, lastAttack: 0, invUntil: 0 };
+    challenger.state.hp = challenger.hp; opponent.state.hp = opponent.hp;
+    const match = { id: matchId, players: new Map([[sender.id, challenger], [socket.id, opponent]]), createdAt: Date.now() };
+    pvpMatches.set(matchId, match); sender.data.pvpMatchId = matchId; socket.data.pvpMatchId = matchId;
+    const [a,b] = [...match.players.values()];
+    sender.emit("pvp:started", { matchId, opponent: { id: b.id, ...b.state, username: b.username, hp: b.hp, maxHp: b.maxHp }, spawn: { x: 820, y: 760 } });
+    socket.emit("pvp:started", { matchId, opponent: { id: a.id, ...a.state, username: a.username, hp: a.hp, maxHp: a.maxHp }, spawn: { x: 1120, y: 760 } });
+    ack?.({ ok: true });
+  });
+  socket.on("pvp:move", payload => {
+    const match = pvpMatches.get(socket.data.pvpMatchId); if (!match) return;
+    const own = match.players.get(socket.id); if (!own) return;
+    const state = sanitizePlayer({ ...payload, area: "forest" }, own.state);
+    own.state = state; own.hp = Math.max(0, Math.min(own.maxHp, own.hp));
+    for (const [id] of match.players) if (id !== socket.id) io.to(id).emit("pvp:state", { id: socket.id, ...state, hp: own.hp, maxHp: own.maxHp, username: own.username });
+  });
+  socket.on("pvp:attack", payload => {
+    const match = pvpMatches.get(socket.data.pvpMatchId); if (!match) return;
+    const own = match.players.get(socket.id), target = match.players.get(String(payload?.targetId || ""));
+    if (!own || !target || target.id === own.id) return;
+    const now = Date.now(); if (now - own.lastAttack < 280) return;
+    const range = cleanNumber(payload?.range, 100, 20, 230);
+    const distance = Math.hypot(own.state.x - target.state.x, own.state.y - target.state.y);
+    if (distance > range) return;
+    if (target.invUntil > now) return;
+    own.lastAttack = now;
+    const damage = cleanNumber(payload?.damage, 1, 1, 180);
+    target.hp = Math.max(0, target.hp - damage); target.invUntil = now + 220;
+    const targetSocket = io.sockets.sockets.get(target.id);
+    targetSocket?.emit("pvp:hit", { hp: target.hp, maxHp: target.maxHp, damage, attacker: own.state.name });
+    io.to(own.id).emit("pvp:hit-confirmed", { targetId: target.id, hp: target.hp, maxHp: target.maxHp, damage });
+    if (target.hp <= 0) pvpEnd(match.id, own.id, "Nocaute");
+  });
+  socket.on("pvp:leave", () => { const id = socket.data.pvpMatchId; if (id) pvpEnd(id, null, "Duelo encerrado por um participante"); });
+
   if (globalCooldownBypass) socket.emit("cooldown:global-unlock", { enabled: true });
   socket.on("admin:reset-players", async (payload, ack) => {
     const now = Date.now();
@@ -502,7 +573,7 @@ io.on("connection", (socket) => {
     io.to(code).emit("chat:message", { id: socket.id, name: state?.name || "Caçador", text, time: now });
   });
   socket.on("room:leave", () => detachSocket(socket, true));
-  socket.on("disconnect", () => detachSocket(socket, true));
+  socket.on("disconnect", () => { const matchId = socket.data.pvpMatchId; if (matchId) pvpEnd(matchId, null, "O outro jogador desconectou"); for (const [id, invite] of pvpInvites) if (invite.fromId === socket.id || invite.toId === socket.id) { pvpInvites.delete(id); const other = io.sockets.sockets.get(invite.fromId === socket.id ? invite.toId : invite.fromId); other?.emit("pvp:invite-result", { accepted: false, username: socket.data.username, reason: "O jogador desconectou." }); } detachSocket(socket, true); });
 });
 
 initializeDatabase().then(() => {
