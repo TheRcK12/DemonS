@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { Server } = require("socket.io");
+const { Pool } = require("pg");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
@@ -61,19 +62,76 @@ if (!sessionSecret) {
     fs.writeFileSync(SESSION_SECRET_FILE, sessionSecret, { mode: 0o600 });
   }
 }
-let playerSaves = {};
-try {
-  const stored = JSON.parse(fs.readFileSync(PLAYER_SAVE_FILE, "utf8"));
-  if (stored && typeof stored === "object" && !Array.isArray(stored)) playerSaves = stored;
-} catch (err) {
-  if (err.code !== "ENOENT") throw err;
+// PostgreSQL é a fonte oficial dos saves. O JSON legado permanece como backup.
+const DATABASE_URL = process.env.DATABASE_URL || "";
+if (!DATABASE_URL) throw new Error("DATABASE_URL não configurada no serviço DemonS.");
+const dbPool = new Pool({
+  connectionString: DATABASE_URL,
+  max: Number(process.env.PG_POOL_MAX || 10),
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 30000,
+  ssl: process.env.PGSSL === "true" ? { rejectUnauthorized: false } : undefined
+});
+async function initializeDatabase() {
+  await dbPool.query(`
+    CREATE TABLE IF NOT EXISTS accounts (
+      google_sub TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      display_name TEXT NOT NULL DEFAULT 'Caçador',
+      picture TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS player_saves (
+      google_sub TEXT PRIMARY KEY REFERENCES accounts(google_sub) ON DELETE CASCADE,
+      save_data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS player_saves_updated_at_idx ON player_saves(updated_at);
+  `);
+  await migrateLegacyJsonSaves();
+  console.log("PostgreSQL conectado; tabelas verificadas e migração legada concluída.");
 }
-function persistPlayerSaves() {
-  const dir = path.dirname(PLAYER_SAVE_FILE);
-  fs.mkdirSync(dir, { recursive: true });
-  const temp = PLAYER_SAVE_FILE + ".tmp-" + process.pid;
-  fs.writeFileSync(temp, JSON.stringify(playerSaves), "utf8");
-  fs.renameSync(temp, PLAYER_SAVE_FILE);
+async function migrateLegacyJsonSaves() {
+  let legacy = {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(PLAYER_SAVE_FILE, "utf8"));
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) legacy = raw;
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+  const entries = Object.entries(legacy).filter(([sub, record]) =>
+    typeof sub === "string" && sub.length > 0 && record && typeof record === "object" &&
+    record.save && typeof record.save === "object"
+  );
+  if (!entries.length) return;
+  const client = await dbPool.connect();
+  let imported = 0;
+  try {
+    await client.query("BEGIN");
+    for (const [sub, record] of entries) {
+      const profile = record.profile && typeof record.profile === "object" ? record.profile : {};
+      const email = String(profile.email || "unknown@legacy.invalid").slice(0,254);
+      const name = String(profile.name || "Caçador").slice(0,80);
+      const picture = /^https:\/\//.test(profile.picture || "") ? String(profile.picture).slice(0,1000) : "";
+      await client.query(
+        "INSERT INTO accounts (google_sub,email,display_name,picture) VALUES ($1,$2,$3,$4) ON CONFLICT (google_sub) DO NOTHING",
+        [sub,email,name,picture]
+      );
+      const result = await client.query(
+        "INSERT INTO player_saves (google_sub,save_data,updated_at) VALUES ($1,$2::jsonb,COALESCE($3::timestamptz,NOW())) ON CONFLICT (google_sub) DO NOTHING",
+        [sub,JSON.stringify(record.save),record.updatedAt || null]
+      );
+      if (result.rowCount) imported++;
+    }
+    await client.query("COMMIT");
+    console.log(`Migração JSON: ${imported} save(s) importado(s); backup preservado em ${PLAYER_SAVE_FILE}.`);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 function b64url(value) { return Buffer.from(value).toString("base64url"); }
 function createSession(user) {
@@ -146,11 +204,14 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readRequestBody(req, 20000);
       const user = await verifyGoogleCredential(body.credential);
-      const existing = playerSaves[user.sub];
       const profile = { sub: user.sub, email: user.email, name: user.name, picture: user.picture };
-      if (existing) existing.profile = profile;
+      await dbPool.query(
+        "INSERT INTO accounts (google_sub,email,display_name,picture) VALUES ($1,$2,$3,$4) ON CONFLICT (google_sub) DO UPDATE SET email=EXCLUDED.email,display_name=EXCLUDED.display_name,picture=EXCLUDED.picture,updated_at=NOW()",
+        [user.sub,user.email,user.name,user.picture]
+      );
+      const existing = await dbPool.query("SELECT updated_at FROM player_saves WHERE google_sub=$1", [user.sub]);
       const token = createSession(user);
-      return json(res, 200, { token, profile, hasSave: !!existing?.save, updatedAt: existing?.updatedAt || null });
+      return json(res, 200, { token, profile, hasSave: existing.rowCount > 0, updatedAt: existing.rows[0]?.updated_at || null });
     } catch (err) {
       console.error("Falha no login Google:", err.message);
       return json(res, err.status || 500, { error: err.message || "authentication_failed" });
@@ -159,8 +220,21 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/save" && req.method === "GET") {
     const user = requestUser(req);
     if (!user) return json(res, 401, { error: "unauthorized" });
-    const record = playerSaves[user.sub];
-    return json(res, 200, { save: record?.save || null, profile: record?.profile || { sub: user.sub, email: user.email, name: user.name }, updatedAt: record?.updatedAt || null });
+    try {
+      const result = await dbPool.query(
+        "SELECT a.google_sub,a.email,a.display_name,a.picture,s.save_data,s.updated_at FROM accounts a LEFT JOIN player_saves s ON s.google_sub=a.google_sub WHERE a.google_sub=$1",
+        [user.sub]
+      );
+      const row = result.rows[0];
+      return json(res, 200, {
+        save: row?.save_data || null,
+        profile: row ? { sub: row.google_sub, email: row.email, name: row.display_name, picture: row.picture } : { sub: user.sub, email: user.email, name: user.name },
+        updatedAt: row?.updated_at || null
+      });
+    } catch (err) {
+      console.error("Falha ao carregar save do PostgreSQL:", err);
+      return json(res, 503, { error: "save_database_unavailable" });
+    }
   }
   if (url.pathname === "/api/save" && req.method === "PUT") {
     const user = requestUser(req);
@@ -168,19 +242,25 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readRequestBody(req, 2 * 1024 * 1024);
       if (!body.save || typeof body.save !== "object" || !body.save.player || typeof body.save.player !== "object") return json(res, 400, { error: "invalid_save" });
-      const previous = playerSaves[user.sub];
-      playerSaves[user.sub] = {
-        profile: previous?.profile || { sub: user.sub, email: user.email, name: user.name },
-        save: body.save,
-        updatedAt: new Date().toISOString()
-      };
-      try { persistPlayerSaves(); }
-      catch (err) {
-        if (previous) playerSaves[user.sub] = previous; else delete playerSaves[user.sub];
-        console.error("Falha ao persistir save:", err);
-        return json(res, 500, { error: "save_storage_failed" });
+      const client = await dbPool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          "INSERT INTO accounts (google_sub,email,display_name) VALUES ($1,$2,$3) ON CONFLICT (google_sub) DO UPDATE SET email=EXCLUDED.email,updated_at=NOW()",
+          [user.sub,user.email || "unknown@legacy.invalid",user.name || "Caçador"]
+        );
+        const saved = await client.query(
+          "INSERT INTO player_saves (google_sub,save_data,updated_at) VALUES ($1,$2::jsonb,NOW()) ON CONFLICT (google_sub) DO UPDATE SET save_data=EXCLUDED.save_data,updated_at=NOW() RETURNING updated_at",
+          [user.sub,JSON.stringify(body.save)]
+        );
+        await client.query("COMMIT");
+        return json(res, 200, { ok: true, updatedAt: saved.rows[0].updated_at });
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
       }
-      return json(res, 200, { ok: true, updatedAt: playerSaves[user.sub].updatedAt });
     } catch (err) {
       return json(res, err.status || 400, { error: err.message || "invalid_request" });
     }
@@ -314,18 +394,16 @@ io.on("connection", (socket) => {
     if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
       return ack?.({ ok: false, error: "Código administrativo incorreto." });
     }
-    const previousSaves = playerSaves;
+    const previousEpoch = saveResetEpoch;
     saveResetEpoch += 1;
-    playerSaves = {};
     try {
       persistSaveResetEpoch();
-      persistPlayerSaves();
+      await dbPool.query("DELETE FROM player_saves");
     } catch (err) {
-      saveResetEpoch -= 1;
-      playerSaves = previousSaves;
-      try { persistSaveResetEpoch(); persistPlayerSaves(); } catch (rollbackErr) { console.error("Falha ao restaurar dados após erro no reset:", rollbackErr); }
-      console.error("Falha ao persistir o reset global:", err);
-      return ack?.({ ok: false, error: "Não foi possível gravar o reset global. Verifique o Volume /data no Railway." });
+      saveResetEpoch = previousEpoch;
+      try { persistSaveResetEpoch(); } catch (rollbackErr) { console.error("Falha ao restaurar época após erro no reset:", rollbackErr); }
+      console.error("Falha ao executar reset global no PostgreSQL:", err);
+      return ack?.({ ok: false, error: "Não foi possível limpar os saves no PostgreSQL. O reset não foi confirmado." });
     }
     io.emit("save:epoch", { epoch: saveResetEpoch });
     ack?.({ ok: true, epoch: saveResetEpoch });
@@ -419,8 +497,13 @@ io.on("connection", (socket) => {
   socket.on("disconnect", () => detachSocket(socket, true));
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Destino dos Caçadores online em http://${HOST}:${PORT}`);
+initializeDatabase().then(() => {
+  server.listen(PORT, HOST, () => {
+    console.log(`Destino dos Caçadores online em http://${HOST}:${PORT}`);
+  });
+}).catch(err => {
+  console.error("Não foi possível inicializar o PostgreSQL. Servidor não será iniciado:", err);
+  process.exit(1);
 });
 function shutdown(signal) {
   console.log(`${signal}: encerrando servidor...`);
