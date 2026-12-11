@@ -1756,19 +1756,18 @@ function drawBlockPose(x,y,bob=0){
  const remaining=Math.max(0,Number(player.blockTimer)||0);
  const duration=Math.max(.01,Number(player.blockDuration)||remaining||.4);
  const raise=Math.max(0,Math.min(1,(duration-remaining)/.22));
- const lift=raise*raise*(3-2*raise),sway=Math.sin(worldTime*8)*.55;
- const facing=Math.atan2(Number(player.faceY)||0,Number.isFinite(Number(player.faceX))?Number(player.faceX):(player.dir||1));
+ const lift=raise*raise*(3-2*raise),sway=Math.sin(worldTime*8)*.35;
  const v=player.visual||{robe:'#46515a'};
- // A mão sobe rapidamente e firma a Nichirin em diagonal à frente do corpo.
- const shoulderX=2,shoulderY=-5,elbowX=7+lift*2,elbowY=-11-lift*5;
- const handX=10+lift*3,handY=5-lift*27+sway;
- ctx.save();ctx.translate(x,y+bob);ctx.rotate(facing);
+ // Guarda curta junto ao tronco: braço recolhido e lâmina atravessada diante do peito.
+ const shoulderX=4,shoulderY=-5,elbowX=14,elbowY=-4-lift*1.2;
+ const handX=24,handY=2-lift*4+sway*.2;
+ ctx.save();ctx.translate(x,y+bob);
  ctx.lineCap='square';ctx.lineJoin='miter';
  ctx.strokeStyle='#17212b';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(shoulderX,shoulderY);ctx.lineTo(elbowX,elbowY);ctx.lineTo(handX,handY);ctx.stroke();
  ctx.strokeStyle=v.robe||'#46515a';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(shoulderX,shoulderY);ctx.lineTo(elbowX,elbowY);ctx.lineTo(handX,handY);ctx.stroke();
  px(handX-3,handY-3,7,7,'#d7a27e');
- ctx.save();ctx.translate(handX,handY);ctx.rotate(-.82-.16*lift+sway*.025);
- // Lâmina posicionada como escudo, com guarda, cabo e fio metálico visível.
+ ctx.save();ctx.translate(handX,handY);ctx.rotate(Math.PI);
+ // Cabo à direita e lâmina horizontal cruzando a frente do peito.
  px(-13,-3,15,6,'#28252e');for(let n=0;n<5;n++)px(-11+n*3,-4+(n%2),2,8,n%2?'#d7c39a':'#8b6b4b');
  px(1,-6,5,13,'#b78a45');px(2,-5,2,11,'#f1d79b');
  px(6,-3,43,6,'#34414b');px(7,-2,41,3,'#e4edf0');px(47,-2,5,4,'#e4edf0');px(51,-1,4,2,'#f8ffff');
