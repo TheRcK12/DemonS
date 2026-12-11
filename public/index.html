@@ -2431,7 +2431,7 @@ let last=performance.now();function loop(now){if($('accountModal')?.classList.co
   else if(e.aiStyle==='blood'&&d<150){mx=-dx*speed*.8;my=-dy*speed*.8;if(d<52&&e.attackTimer<=0){e.attackTimer=1.35;e.clawAnim=.5;e.windup=.18;}}
   else if(e.aiStyle==='brute'&&d>42){mx=dx*speed*1.22;my=dy*speed*1.22;if(d<135&&e.attackTimer<=0){e.attackTimer=2.0;e.lunge=.42;e.clawAnim=.62;}}
   else if(d>(e.attackRange||44)){mx=dx*speed;my=dy*speed;if(e.aiStyle==='stalker'&&d<180){mx+=(-dy)*e.strafeDir*speed*.22;my+=dx*e.strafeDir*speed*.22;}}
-  else if(e.attackTimer<=0){e.attackTimer=e.isKizuki?.88:1.05;e.clawAnim=.52;e.windup=.16;}
+  else if(e.attackTimer<=0){e.attackTimer=e.isKizuki ? .88 : 1.05;e.clawAnim=.52;e.windup=.16;}
   if(e.lunge>0){mx+=dx*speed*1.9;my+=dy*speed*1.9;}
   const nx=e.x+mx*dt,ny=e.y+my*dt;if(!blockedEnemy(nx,e.y))e.x=nx;if(!blockedEnemy(e.x,ny))e.y=ny;
   if(e.clawAnim>0&&d<=(e.attackRange||48)+16&&(!target.inv||target.inv<=0)&&e.clawAnim>.42){const rawDamage=e.damage||(e.isKizuki?48:16),targetEndurance=target===player?effectiveStat('endurance'):(target.endurance||5),mitigation=Math.min(.32,Math.max(0,targetEndurance-5)*.012+(target===player?Math.max(0,statBonus('endurance'))*.34:0)),damage=Math.max(1,rawDamage*(1-mitigation));if(target===player)applyPlayerDamage(damage,e,e.name+' acertou');else mpSendEnemyHit(target.id,damage,e,e.name+' acertou');}
