@@ -800,8 +800,8 @@ function assignOniStyle(e,force=false){
 }
 function fireBloodArt(e){
  if(!e.kekkijutsu)return;const target=(mpRoomJoined&&mpIsHost)?mpNearestCombatTarget(e):player,dx=target.x-e.x,dy=target.y-e.y,d=Math.hypot(dx,dy)||1;
- bloodArts.push({x:e.x,y:e.y-15,vx:dx/d*255,vy:dy/d*255,life:2.2,kind:e.kekkijutsu,damage:e.isKizuki?Math.round((e.damage||30)*.72):22,seed:Math.random()*8,sourceName:e.name,sourceType:e.type||'',sourceTier:e.tier||'',sourceIsKizuki:!!e.isKizuki});
- e.bloodCooldown=3.8+Math.random()*1.8;e.bloodCharge=0;log(e.name+' lançou '+e.kekkijutsu+'.');
+ bloodArts.push({x:e.x,y:e.y-15,vx:dx/d*285,vy:dy/d*285,life:2.35,kind:e.kekkijutsu,damage:e.isKizuki?Math.round((e.damage||30)*.78):22,seed:Math.random()*8,sourceName:e.name,sourceType:e.type||'',sourceTier:e.tier||'',sourceIsKizuki:!!e.isKizuki});
+ e.bloodCooldown=(e.isKizuki?2.8:3.8)+Math.random()*(e.isKizuki?1.2:1.8);e.bloodCharge=0;log(e.name+' lançou '+e.kekkijutsu+'.');
 }
 function openUpperMoonDefeatOffer(){
  const offer=player.pendingUpperMoonOffer;
@@ -957,20 +957,20 @@ function updateMissionEventRuntime(dt){
 }
 
 function kizukiRoster(){return [
- {type:'enmu',name:'Enmu',rank:'Lua Inferior Um',tier:'lower',hp:2600,speed:62,damage:56,attackRange:104,color:'#a9b9e8'},
- {type:'rokuro',name:'Rokuro',rank:'Lua Inferior Dois',tier:'lower',hp:2300,speed:59,damage:50,attackRange:100,color:'#b5c0cf'},
- {type:'wakuraba',name:'Wakuraba',rank:'Lua Inferior Três',tier:'lower',hp:2100,speed:76,damage:46,attackRange:98,color:'#c65d68'},
- {type:'mukago',name:'Mukago',rank:'Lua Inferior Quatro',tier:'lower',hp:1900,speed:58,damage:43,attackRange:96,color:'#d7a8ad'},
- {type:'rui',name:'Rui',rank:'Lua Inferior Cinco',tier:'lower',hp:1750,speed:68,damage:40,attackRange:110,color:'#e6d8e4'},
- {type:'kamanue',name:'Kamanue',rank:'Lua Inferior Seis',tier:'lower',hp:1550,speed:65,damage:36,attackRange:92,color:'#d5a875'}
+ {type:'enmu',name:'Enmu',rank:'Lua Inferior Um',tier:'lower',hp:8200,speed:72,damage:110,attackRange:108,color:'#a9b9e8'},
+ {type:'rokuro',name:'Rokuro',rank:'Lua Inferior Dois',tier:'lower',hp:7600,speed:69,damage:104,attackRange:104,color:'#b5c0cf'},
+ {type:'wakuraba',name:'Wakuraba',rank:'Lua Inferior Três',tier:'lower',hp:7100,speed:88,damage:98,attackRange:102,color:'#c65d68'},
+ {type:'mukago',name:'Mukago',rank:'Lua Inferior Quatro',tier:'lower',hp:6600,speed:68,damage:92,attackRange:100,color:'#d7a8ad'},
+ {type:'rui',name:'Rui',rank:'Lua Inferior Cinco',tier:'lower',hp:6200,speed:78,damage:86,attackRange:114,color:'#e6d8e4'},
+ {type:'kamanue',name:'Kamanue',rank:'Lua Inferior Seis',tier:'lower',hp:5700,speed:75,damage:80,attackRange:98,color:'#d5a875'}
 ]}
 function upperMoonRoster(){return [
- {type:'kokushibo',name:'Kokushibo',rank:'Lua Superior Um',tier:'upper',hp:9000,speed:80,damage:112,attackRange:148,color:'#c34a69'},
- {type:'doma',name:'Doma',rank:'Lua Superior Dois',tier:'upper',hp:7800,speed:66,damage:100,attackRange:150,color:'#8fd7e8'},
- {type:'akaza',name:'Akaza',rank:'Lua Superior Três',tier:'upper',hp:7000,speed:90,damage:94,attackRange:140,color:'#e98bbd'},
- {type:'hantengu',name:'Hantengu',rank:'Lua Superior Quatro',tier:'upper',hp:6200,speed:62,damage:84,attackRange:138,color:'#9b9b70'},
- {type:'gyokko',name:'Gyokko',rank:'Lua Superior Cinco',tier:'upper',hp:5500,speed:60,damage:76,attackRange:132,color:'#70c8cf'},
- {type:'gyutaro',name:'Gyutaro e Daki',rank:'Lua Superior Seis',tier:'upper',hp:4900,speed:72,damage:70,attackRange:126,color:'#a9b66a'}
+ {type:'kokushibo',name:'Kokushibo',rank:'Lua Superior Um',tier:'upper',hp:30000,speed:96,damage:240,attackRange:152,color:'#c34a69'},
+ {type:'doma',name:'Doma',rank:'Lua Superior Dois',tier:'upper',hp:27000,speed:80,damage:220,attackRange:154,color:'#8fd7e8'},
+ {type:'akaza',name:'Akaza',rank:'Lua Superior Três',tier:'upper',hp:25000,speed:108,damage:210,attackRange:146,color:'#e98bbd'},
+ {type:'hantengu',name:'Hantengu',rank:'Lua Superior Quatro',tier:'upper',hp:23000,speed:76,damage:190,attackRange:144,color:'#9b9b70'},
+ {type:'gyokko',name:'Gyokko',rank:'Lua Superior Cinco',tier:'upper',hp:21000,speed:74,damage:180,attackRange:138,color:'#70c8cf'},
+ {type:'gyutaro',name:'Gyutaro e Daki',rank:'Lua Superior Seis',tier:'upper',hp:19000,speed:86,damage:170,attackRange:132,color:'#a9b66a'}
 ]}
 function kokushiboPowerProfile(){
  const avg=(effectiveStat('strength')+effectiveStat('agility')+effectiveStat('endurance')+effectiveStat('control'))/4;
@@ -1000,7 +1000,7 @@ function pickUpperMoon(){
  const others=roster.filter(x=>x.type!=='kokushibo');
  return {...others[Math.floor(Math.random()*others.length)]};
 }
-function spawnKizuki(tier){if((mpRoomJoined&&!mpIsHost)||area==='house'||!isNightNow()||kizukiAppearedThisNight||enemies.some(e=>e.alive&&e.isKizuki))return;const rank=hunterTier();if(tier==='upper'&&rank<6){if(rank<3||Math.random()>.035)return;tier='lower';}if(tier==='lower'&&rank<2&&Math.random()>.025)return;const spec=tier==='upper'?pickUpperMoon():{...kizukiRoster()[Math.floor(Math.random()*kizukiRoster().length)]};let x=Math.max(130,Math.min(activeWorldW()-130,player.x+randBetween(250,380))),y=Math.max(130,Math.min(activeWorldH()-130,player.y+randBetween(-250,250)));if(Math.random()<.5)x=Math.max(130,Math.min(activeWorldW()-130,player.x-randBetween(250,380)));enemies.push({...spec,x,y,max:spec.hp,alive:true,aggro:false,hostileStarted:false,seed:Math.random()*12,isKizuki:true,attackTimer:1.2,missionSpawn:false,region:area,aiStyle:'boss',strafeDir:Math.random()<.5?-1:1,think:0,lunge:0,windup:0});kizukiAppearedThisNight=true;log('ALERTA DO CORPO: '+spec.rank+' detectada nas proximidades. Identificação: '+spec.name+'.');if(spec.type==='kokushibo')log('Kokushibo reconheceu sua força. Sua presença é raríssima e a chance de encontrá-lo aumenta com patente, nível e atributos.');toast(spec.rank+' apareceu!')}
+function spawnKizuki(tier){if((mpRoomJoined&&!mpIsHost)||area==='house'||!isNightNow()||kizukiAppearedThisNight||enemies.some(e=>e.alive&&e.isKizuki))return;const rank=hunterTier();if(tier==='upper'&&rank<6){const downgradeChance=rank<3?.08:.12;if(Math.random()>downgradeChance)return;tier='lower';}if(tier==='lower'&&rank<2&&Math.random()>.12)return;const spec=tier==='upper'?pickUpperMoon():{...kizukiRoster()[Math.floor(Math.random()*kizukiRoster().length)]};let x=Math.max(130,Math.min(activeWorldW()-130,player.x+randBetween(250,380))),y=Math.max(130,Math.min(activeWorldH()-130,player.y+randBetween(-250,250)));if(Math.random()<.5)x=Math.max(130,Math.min(activeWorldW()-130,player.x-randBetween(250,380)));enemies.push({...spec,x,y,max:spec.hp,alive:true,aggro:false,hostileStarted:false,seed:Math.random()*12,isKizuki:true,attackTimer:1.2,missionSpawn:false,region:area,aiStyle:'boss',strafeDir:Math.random()<.5?-1:1,think:0,lunge:0,windup:0});kizukiAppearedThisNight=true;log('ALERTA DO CORPO: '+spec.rank+' detectada nas proximidades. Identificação: '+spec.name+'.');if(spec.type==='kokushibo')log('Kokushibo reconheceu sua força. Sua presença é raríssima e a chance de encontrá-lo aumenta com patente, nível e atributos.');toast(spec.rank+' apareceu!')}
 function handleDawn(){log('O sol nasceu. Os onis recuaram e desapareceram da região.');toast('Amanheceu · os onis recuaram');enemies=[];if(mission&&mission.active&&['kill','regionalKill','cityTerror','conversion'].includes(mission.type)&&mission.stage!=='rescue'){mission.hostilesSpawned=false;if(['cityTerror','conversion'].includes(mission.type))mission.stage='awaitNight';}kizukiAppearedThisNight=false;lastNightCheckKey='';nextAmbientSpawnAt=gameMinutesTotal+90*WORLD_TIME_SPEED}
 function handleNightfall(){log('A noite caiu sobre '+regionLabel(area)+'. As patrulhas noturnas começaram fora de abrigos protegidos.');toast('Anoiteceu · presença demoníaca provável');nextAmbientSpawnAt=gameMinutesTotal+75*WORLD_TIME_SPEED;spawnNightRoamers();spawnMissionEnemies()}
 function updateWorldClock(dt){
@@ -1009,7 +1009,7 @@ function updateWorldClock(dt){
  if(after){
   const m=minuteOfDay(),day=Math.floor(gameMinutesTotal/1440),elapsed=m>=1080?m-1080:m<360?m+360:-1;
   if(elapsed>=0){const nightStartDay=m<360?day-1:day,slot=Math.floor(elapsed/120),key=nightStartDay+'-'+slot;
-   if(key!==lastNightCheckKey){lastNightCheckKey=key;if(!kizukiAppearedThisNight){const roll=Math.random();if(roll<0.10)spawnKizuki('upper');else if(roll<0.40)spawnKizuki('lower')}}
+   if(key!==lastNightCheckKey){lastNightCheckKey=key;if(!kizukiAppearedThisNight){const roll=Math.random();if(roll<0.12)spawnKizuki('upper');else if(roll<0.46)spawnKizuki('lower')}}
   }
   if(gameMinutesTotal>=nextAmbientSpawnAt){spawnNightRoamers();nextAmbientSpawnAt=gameMinutesTotal+90*WORLD_TIME_SPEED}
   spawnMissionEnemies();
@@ -2431,7 +2431,7 @@ let last=performance.now();function loop(now){if($('accountModal')?.classList.co
   else if(e.aiStyle==='blood'&&d<150){mx=-dx*speed*.8;my=-dy*speed*.8;if(d<52&&e.attackTimer<=0){e.attackTimer=1.35;e.clawAnim=.5;e.windup=.18;}}
   else if(e.aiStyle==='brute'&&d>42){mx=dx*speed*1.22;my=dy*speed*1.22;if(d<135&&e.attackTimer<=0){e.attackTimer=2.0;e.lunge=.42;e.clawAnim=.62;}}
   else if(d>(e.attackRange||44)){mx=dx*speed;my=dy*speed;if(e.aiStyle==='stalker'&&d<180){mx+=(-dy)*e.strafeDir*speed*.22;my+=dx*e.strafeDir*speed*.22;}}
-  else if(e.attackTimer<=0){e.attackTimer=e.isKizuki?1.08:1.05;e.clawAnim=.52;e.windup=.16;}
+  else if(e.attackTimer<=0){e.attackTimer=e.isKizuki?.88:1.05;e.clawAnim=.52;e.windup=.16;}
   if(e.lunge>0){mx+=dx*speed*1.9;my+=dy*speed*1.9;}
   const nx=e.x+mx*dt,ny=e.y+my*dt;if(!blockedEnemy(nx,e.y))e.x=nx;if(!blockedEnemy(e.x,ny))e.y=ny;
   if(e.clawAnim>0&&d<=(e.attackRange||48)+16&&(!target.inv||target.inv<=0)&&e.clawAnim>.42){const rawDamage=e.damage||(e.isKizuki?48:16),targetEndurance=target===player?effectiveStat('endurance'):(target.endurance||5),mitigation=Math.min(.32,Math.max(0,targetEndurance-5)*.012+(target===player?Math.max(0,statBonus('endurance'))*.34:0)),damage=Math.max(1,rawDamage*(1-mitigation));if(target===player)applyPlayerDamage(damage,e,e.name+' acertou');else mpSendEnemyHit(target.id,damage,e,e.name+' acertou');}
