@@ -366,7 +366,7 @@ const TILE=40, W=24,H=15;
 let keys={up:'w',down:'s',left:'a',right:'d',attack:'j',skill:'k',recover:'r',dodge:' ',block:'b',interact:'e',pause:'escape',form1:'1',form2:'2',form3:'3',form4:'4',form5:'5',form6:'6',form7:'7'};
 let secretCooldownBypass=false,globalCooldownBypass=false,secretArrowIndex=0,globalCooldownArrowIndex=0;let cooldownAdminAction=null;const secretArrowSequence=['arrowup','arrowup','arrowdown','arrowdown','arrowleft','arrowright','arrowleft','arrowright'];const globalCooldownArrowSequence=['arrowleft','arrowleft','arrowup','arrowup'];
 let secretResetArrowIndex=0;const secretResetArrowSequence=['arrowup','arrowdown','arrowup','arrowdown','arrowleft','arrowright','arrowleft','arrowright'];
-let player={x:570,y:455,hp:100,st:100,maxHp:100,maxSt:100,dir:1,faceX:1,faceY:0,walkPhase:0,inv:0,atk:0,skill:0,attackCooldown:0,dodgeCooldown:0,recoverCooldown:0,dodge:0,blockTimer:0,blockCooldown:0,injuries:[],training:0,look:'blue',formAnim:0,formId:0,animTime:0,combatAnim:0,combatDuration:0,combatKind:'',combatDirX:1,combatDirY:0,dodgeDirX:1,dodgeDirY:0,swordAnim:0,swordAnimDuration:0,swordAnimKind:'',swordFormId:0,swordMotion:'horizontal',swordMotionOffset:0,swordMotionPower:1,swordMotionLastByKey:{},deathTimer:0,waterDepth:0,waterDrownTimer:0,waterWarned:false,drownDeath:false,characterCreated:false,fullName:'',givenName:'',familyId:'',familyName:'',breathingId:'',breathingName:'',xp:0,level:1,statPoints:0,statPointVersion:1,mastery:1,growthLevel:0,strength:5,agility:5,endurance:5,control:5,rankIndex:0,rank:'Mizunoto',visual:null,isOni:false,turnedBy:null,hasMetKokushibo:false,moonStudent:false,moonMastery:0,storyStage:'training',storyTrainingStep:0,storyTaskState:'available',storyTaskType:'',storyTaskProgress:0,storyTaskGoal:0,storyTaskId:0,storyFieldSpawned:false,selectionPassed:false,pendingUpperMoonOffer:null,upperMoonOfferShown:false,originRollUsed:false};let kills=0,logs=[],paused=false,worldTime=0,enemyId=0,area='forest',trainerAction=null,pendingKokushibo=null;
+let player={x:570,y:455,hp:100,st:100,maxHp:100,maxSt:100,dir:1,faceX:1,faceY:0,walkPhase:0,inv:0,atk:0,skill:0,attackCooldown:0,dodgeCooldown:0,recoverCooldown:0,dodge:0,blockTimer:0,blockDuration:0,blockCooldown:0,injuries:[],training:0,look:'blue',formAnim:0,formId:0,animTime:0,combatAnim:0,combatDuration:0,combatKind:'',combatDirX:1,combatDirY:0,dodgeDirX:1,dodgeDirY:0,swordAnim:0,swordAnimDuration:0,swordAnimKind:'',swordFormId:0,swordMotion:'horizontal',swordMotionOffset:0,swordMotionPower:1,swordMotionLastByKey:{},deathTimer:0,waterDepth:0,waterDrownTimer:0,waterWarned:false,drownDeath:false,characterCreated:false,fullName:'',givenName:'',familyId:'',familyName:'',breathingId:'',breathingName:'',xp:0,level:1,statPoints:0,statPointVersion:1,mastery:1,growthLevel:0,strength:5,agility:5,endurance:5,control:5,rankIndex:0,rank:'Mizunoto',visual:null,isOni:false,turnedBy:null,hasMetKokushibo:false,moonStudent:false,moonMastery:0,storyStage:'training',storyTrainingStep:0,storyTaskState:'available',storyTaskType:'',storyTaskProgress:0,storyTaskGoal:0,storyTaskId:0,storyFieldSpawned:false,selectionPassed:false,pendingUpperMoonOffer:null,upperMoonOfferShown:false,originRollUsed:false};let kills=0,logs=[],paused=false,worldTime=0,enemyId=0,area='forest',trainerAction=null,pendingKokushibo=null;
 // O relógio avança 1,25 minuto de jogo por segundo real. Missões são sorteadas, não agendadas.
 // Nova temporada: invalida saves locais antigos uma única vez em cada navegador.
 const SAVE_SEASON_VERSION='3';
@@ -857,6 +857,7 @@ function activateBlock(){
  const ribPenalty=activeInjury('rib') ? .12 : 0;
  player.st=Math.max(0,player.st-12);
  player.blockTimer=Math.max(.4,Math.min(2,.35+(defense/(defense+35))*1.65-ribPenalty));
+ player.blockDuration=player.blockTimer;
  player.blockCooldown=2.4;
  toast('Postura de bloqueio!');
  updateCombatControlUI();
@@ -1751,6 +1752,38 @@ function drawNichirinInHand(x,y,bob=0){
  ctx.restore();
 }
 
+function drawBlockPose(x,y,bob=0){
+ const remaining=Math.max(0,Number(player.blockTimer)||0);
+ const duration=Math.max(.01,Number(player.blockDuration)||remaining||.4);
+ const raise=Math.max(0,Math.min(1,(duration-remaining)/.22));
+ const lift=raise*raise*(3-2*raise),sway=Math.sin(worldTime*8)*.55;
+ const facing=Math.atan2(player.faceY||0,player.faceX||player.dir||1);
+ const v=player.visual||{robe:'#46515a'};
+ // A mão sobe rapidamente e firma a Nichirin em diagonal à frente do corpo.
+ const shoulderX=2,shoulderY=-5,elbowX=7+lift*2,elbowY=-11-lift*5;
+ const handX=10+lift*3,handY=5-lift*27+sway;
+ ctx.save();ctx.translate(x,y+bob);ctx.rotate(facing);
+ ctx.lineCap='square';ctx.lineJoin='miter';
+ ctx.strokeStyle='#17212b';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(shoulderX,shoulderY);ctx.lineTo(elbowX,elbowY);ctx.lineTo(handX,handY);ctx.stroke();
+ ctx.strokeStyle=v.robe||'#46515a';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(shoulderX,shoulderY);ctx.lineTo(elbowX,elbowY);ctx.lineTo(handX,handY);ctx.stroke();
+ px(handX-3,handY-3,7,7,'#d7a27e');
+ ctx.save();ctx.translate(handX,handY);ctx.rotate(-.82-.16*lift+sway*.025);
+ // Lâmina posicionada como escudo, com guarda, cabo e fio metálico visível.
+ px(-13,-3,15,6,'#28252e');for(let n=0;n<5;n++)px(-11+n*3,-4+(n%2),2,8,n%2?'#d7c39a':'#8b6b4b');
+ px(1,-6,5,13,'#b78a45');px(2,-5,2,11,'#f1d79b');
+ px(6,-3,43,6,'#34414b');px(7,-2,41,3,'#e4edf0');px(47,-2,5,4,'#e4edf0');px(51,-1,4,2,'#f8ffff');
+ px(8,2,40,1,breathPalette().primary||'#8bdfff');px(10,-3,35,1,'#ffffff');
+ ctx.restore();ctx.restore();
+ // Barra sem números: o preenchimento acompanha, em tempo real, a duração restante.
+ const ratio=Math.max(0,Math.min(1,remaining/duration)),barW=42,barH=5,bx=x-barW/2,by=y-45+bob;
+ ctx.save();ctx.fillStyle='#101923dd';ctx.fillRect(bx-2,by-2,barW+4,barH+4);
+ ctx.fillStyle='#26313a';ctx.fillRect(bx,by,barW,barH);
+ const fillW=(barW-2)*ratio;
+ if(fillW>0){const grad=ctx.createLinearGradient(bx,by,bx+barW,by);grad.addColorStop(0,'#f0d99b');grad.addColorStop(1,'#b9dce8');ctx.fillStyle=grad;ctx.fillRect(bx+1,by+1,Math.max(0,fillW),barH-2);}
+ ctx.strokeStyle='#e5d5ab';ctx.lineWidth=1;ctx.strokeRect(bx-.5,by-.5,barW+1,barH+1);
+ ctx.restore();
+}
+
 function drawPlayerFallback(){
  const x=player.x,y=player.y,walking=held.size>0&&player.dodge<=0,v=player.visual||{hair:'#302b2c',robe:'#46515a',trim:'#c1b7a7'},pal=breathPalette();
  // Escala visual independente da hitbox. Na água, o corpo afunda gradualmente
@@ -1798,7 +1831,7 @@ function drawPlayerFallback(){
  // pequenos detalhes de gola e faixa
  px(x-5,y-2+bob,10,3,v.trim);px(x-3,y+1+bob,6,3,pal.deep);
  drawFamilyAdornment(x,y,bob);
- if(player.swordAnim>0)drawNichirinInHand(x,y,bob);
+ if(player.blockTimer>0)drawBlockPose(x,y,bob);else if(player.swordAnim>0)drawNichirinInHand(x,y,bob);
  if(player.formAnim>0){const progress=1-player.formAnim/1.05;drawBreathTechnique(x,y,player.formId,progress);}
  if(player.dodge>0){ctx.strokeStyle=breathPalette().light;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y,22,15,0,0,Math.PI*2);ctx.stroke()}
  if(player.skill>0){ctx.strokeStyle=breathPalette().primary;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,22+Math.sin(worldTime*18)*4,0,Math.PI*2);ctx.stroke()}
