@@ -327,10 +327,13 @@ function sanitizePlayer(input, previous = null) {
   return {
     name: cleanText(s.name, 36) || "Caçador",
     gender: s.gender === "female" ? "female" : "male",
+    familyId: cleanText(s.familyId, 24) || "common",
+    familyName: cleanText(s.familyName, 36) || "Família comum",
     breathingId: cleanText(s.breathingId, 24) || "water",
     rank: cleanText(s.rank, 24) || "Mizunoto",
     level: Math.round(cleanNumber(s.level, 1, 1, 999)),
     isOni: !!s.isOni,
+    sunBurning: !!s.sunBurning,
     area,
     x, y,
     faceX: cleanNumber(s.faceX, 1, -1, 1), faceY: cleanNumber(s.faceY, 0, -1, 1), dir: cleanNumber(s.dir, 1, -1, 1),
