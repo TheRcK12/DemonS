@@ -1757,7 +1757,7 @@ function drawBlockPose(x,y,bob=0){
  const duration=Math.max(.01,Number(player.blockDuration)||remaining||.4);
  const raise=Math.max(0,Math.min(1,(duration-remaining)/.22));
  const lift=raise*raise*(3-2*raise),sway=Math.sin(worldTime*8)*.55;
- const facing=Math.atan2(player.faceY||0,player.faceX||player.dir||1);
+ const facing=Math.atan2(Number(player.faceY)||0,Number.isFinite(Number(player.faceX))?Number(player.faceX):(player.dir||1));
  const v=player.visual||{robe:'#46515a'};
  // A mão sobe rapidamente e firma a Nichirin em diagonal à frente do corpo.
  const shoulderX=2,shoulderY=-5,elbowX=7+lift*2,elbowY=-11-lift*5;
