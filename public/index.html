@@ -800,7 +800,7 @@ function assignOniStyle(e,force=false){
 }
 function fireBloodArt(e){
  if(!e.kekkijutsu)return;const target=(mpRoomJoined&&mpIsHost)?mpNearestCombatTarget(e):player,dx=target.x-e.x,dy=target.y-e.y,d=Math.hypot(dx,dy)||1;
- bloodArts.push({x:e.x,y:e.y-15,vx:dx/d*255,vy:dy/d*255,life:2.2,kind:e.kekkijutsu,damage:e.isKizuki?19:13,seed:Math.random()*8,sourceName:e.name,sourceType:e.type||'',sourceTier:e.tier||'',sourceIsKizuki:!!e.isKizuki});
+ bloodArts.push({x:e.x,y:e.y-15,vx:dx/d*255,vy:dy/d*255,life:2.2,kind:e.kekkijutsu,damage:e.isKizuki?(e.tier==='upper'?68:42):22,seed:Math.random()*8,sourceName:e.name,sourceType:e.type||'',sourceTier:e.tier||'',sourceIsKizuki:!!e.isKizuki});
  e.bloodCooldown=3.8+Math.random()*1.8;e.bloodCharge=0;log(e.name+' lançou '+e.kekkijutsu+'.');
 }
 function openUpperMoonDefeatOffer(){
@@ -848,7 +848,7 @@ function updateBloodArts(dt){
  for(let i=bloodArts.length-1;i>=0;i--){const b=bloodArts[i];b.life-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.life<=0||b.x<0||b.y<0||b.x>WORLD_W||b.y>WORLD_H){bloodArts.splice(i,1);continue;}const targets=(mpRoomJoined&&mpIsHost)?[player,...Array.from(mpRemotePlayers.values()).filter(p=>p.area===area)]:[player];let closest=player,closestDist=Infinity;for(const candidate of targets){const dd=Math.hypot(b.x-candidate.x,b.y-candidate.y);if(dd<closestDist){closestDist=dd;closest=candidate;}}if(closestDist<23){if(!closest.inv||closest.inv<=0){const source={name:b.sourceName||'Oni',type:b.sourceType||'',tier:b.sourceTier||'',isKizuki:!!b.sourceIsKizuki};if(closest===player)applyPlayerDamage(b.damage,source,'Arte Demoníaca atingiu');else mpSendEnemyHit(closest.id,b.damage,source,'Arte Demoníaca atingiu');}bloodArts.splice(i,1);}}
 }
 function drawBloodArts(){for(const b of bloodArts){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.vy,b.vx));ctx.globalAlpha=Math.min(1,b.life*2);ctx.shadowColor='#d92758';ctx.shadowBlur=16;ctx.strokeStyle='#f15b78';ctx.lineWidth=6;ctx.beginPath();if(b.kind==='Fios Sanguíneos'){ctx.moveTo(-18,0);ctx.quadraticCurveTo(0,-13,18,0)}else if(b.kind==='Lótus de Sangue'){ctx.arc(0,0,13,-.8,Math.PI*.8)}else{ctx.moveTo(-14,-8);ctx.lineTo(14,8);ctx.moveTo(-14,8);ctx.lineTo(14,-8)}ctx.stroke();ctx.strokeStyle='#ffe0e6';ctx.lineWidth=2;ctx.stroke();ctx.restore();}}
-function spawnNightRoamers(){if((mpRoomJoined&&!mpIsHost)||area==='house'||!isNightNow())return;const living=enemies.filter(e=>e.alive&&(!e.region||e.region===area)&&!e.missionSpawn&&!e.isKizuki).length;const add=Math.max(0,Math.min(2,1+Math.floor(hunterTier()/4)-living)),difficulty=missionEnemyScale();for(let i=0;i<add;i++){let x=Math.max(90,Math.min(activeWorldW()-90,player.x+randBetween(-330,330))),y=Math.max(90,Math.min(activeWorldH()-90,player.y+randBetween(-280,280)));if(Math.hypot(x-player.x,y-player.y)<180){x=Math.max(90,Math.min(activeWorldW()-90,x+250));y=Math.max(90,Math.min(activeWorldH()-90,y-210))}enemies.push({x,y,hp:(190+Math.floor(randBetween(0,55)))*difficulty,max:245*difficulty,name:i%2?'Oni errante da noite':'Oni caçador noturno',alive:true,aggro:false,speed:(48+randBetween(0,9))*(.82+hunterTier()*.025),seed:Math.random()*8,nightSpawn:true,damage:Math.max(6,11*difficulty),region:area}) ;assignOniStyle(enemies[enemies.length-1]);}}
+function spawnNightRoamers(){if((mpRoomJoined&&!mpIsHost)||area==='house'||!isNightNow())return;const living=enemies.filter(e=>e.alive&&(!e.region||e.region===area)&&!e.missionSpawn&&!e.isKizuki).length;const add=Math.max(0,Math.min(2,1+Math.floor(hunterTier()/4)-living)),difficulty=missionEnemyScale();for(let i=0;i<add;i++){let x=Math.max(90,Math.min(activeWorldW()-90,player.x+randBetween(-330,330))),y=Math.max(90,Math.min(activeWorldH()-90,player.y+randBetween(-280,280)));if(Math.hypot(x-player.x,y-player.y)<180){x=Math.max(90,Math.min(activeWorldW()-90,x+250));y=Math.max(90,Math.min(activeWorldH()-90,y-210))}enemies.push({x,y,hp:(190+Math.floor(randBetween(0,55)))*difficulty,max:245*difficulty,name:i%2?'Oni errante da noite':'Oni caçador noturno',alive:true,aggro:false,speed:(48+randBetween(0,9))*(.82+hunterTier()*.025),seed:Math.random()*8,nightSpawn:true,damage:Math.max(12,19*difficulty),region:area}) ;assignOniStyle(enemies[enemies.length-1]);}}
 function spawnMissionEnemies(){
  if(mpRoomJoined&&!mpIsHost)return;
  if(area==='house')return;
@@ -864,7 +864,7 @@ function spawnMissionEnemies(){
   const converter=mission.type==='conversion'&&i===0&&!mission.conversionStopped&&!mission.transformed;
   const converted=mission.type==='conversion'&&i===0&&mission.transformed;
   const name=converter?'Oni conversor':converted?'Morador transformado em oni':(mission.storyFinal?['Oni da Seleção','Oni faminto de Fujigane','Oni da montanha','Oni errante','Oni caçador'][i%5]:(mission.type==='cityTerror'?(i%2?'Oni saqueador da cidade':'Oni devastador'):(i%2?'Oni saqueador':'Oni da ordem')));
-  enemies.push({x,y,hp,max:hp,name,alive:true,aggro:converted,speed:((complex?54:49)+i*2)*(.82+tier*.025),seed:Math.random()*8,missionSpawn:true,missionId:missionCount,isConverter:converter,isConverted:converted,damage:Math.max(6,((complex?15:13)+i)*difficulty),region:area});assignOniStyle(enemies[enemies.length-1],i%3===0);
+  enemies.push({x,y,hp,max:hp,name,alive:true,aggro:converted,speed:((complex?54:49)+i*2)*(.82+tier*.025),seed:Math.random()*8,missionSpawn:true,missionId:missionCount,isConverter:converter,isConverted:converted,damage:Math.max(12,((complex?24:21)+i*1.5)*difficulty),region:area});assignOniStyle(enemies[enemies.length-1],i%3===0);
  }
  // Uma missão noturna pode atrair um dos Doze Kizuki; encontro raro, mas mais provável que antes.
  if(!kizukiAppearedThisNight&&!enemies.some(e=>e.alive&&e.isKizuki)&&Math.random()<(.015+tier*.012)){
@@ -909,20 +909,20 @@ function updateMissionEventRuntime(dt){
 }
 
 function kizukiRoster(){return [
- {type:'enmu',name:'Enmu',rank:'Lua Inferior Um',tier:'lower',hp:590,speed:53,damage:17,attackRange:86,color:'#a9b9e8'},
- {type:'rokuro',name:'Rokuro',rank:'Lua Inferior Dois',tier:'lower',hp:560,speed:49,damage:16,attackRange:78,color:'#b5c0cf'},
- {type:'wakuraba',name:'Wakuraba',rank:'Lua Inferior Três',tier:'lower',hp:520,speed:66,damage:18,attackRange:82,color:'#c65d68'},
- {type:'mukago',name:'Mukago',rank:'Lua Inferior Quatro',tier:'lower',hp:510,speed:51,damage:16,attackRange:78,color:'#d7a8ad'},
- {type:'rui',name:'Rui',rank:'Lua Inferior Cinco',tier:'lower',hp:640,speed:56,damage:18,attackRange:92,color:'#e6d8e4'},
- {type:'kamanue',name:'Kamanue',rank:'Lua Inferior Seis',tier:'lower',hp:490,speed:58,damage:15,attackRange:76,color:'#d5a875'}
+ {type:'enmu',name:'Enmu',rank:'Lua Inferior Um',tier:'lower',hp:2050,speed:59,damage:43,attackRange:98,color:'#a9b9e8'},
+ {type:'rokuro',name:'Rokuro',rank:'Lua Inferior Dois',tier:'lower',hp:1900,speed:56,damage:40,attackRange:94,color:'#b5c0cf'},
+ {type:'wakuraba',name:'Wakuraba',rank:'Lua Inferior Três',tier:'lower',hp:1850,speed:76,damage:45,attackRange:98,color:'#c65d68'},
+ {type:'mukago',name:'Mukago',rank:'Lua Inferior Quatro',tier:'lower',hp:1800,speed:57,damage:40,attackRange:94,color:'#d7a8ad'},
+ {type:'rui',name:'Rui',rank:'Lua Inferior Cinco',tier:'lower',hp:2600,speed:68,damage:52,attackRange:116,color:'#e6d8e4'},
+ {type:'kamanue',name:'Kamanue',rank:'Lua Inferior Seis',tier:'lower',hp:1700,speed:65,damage:38,attackRange:92,color:'#d5a875'}
 ]}
 function upperMoonRoster(){return [
- {type:'kokushibo',name:'Kokushibo',rank:'Lua Superior Um',tier:'upper',hp:1780,speed:62,damage:29,attackRange:112,color:'#c34a69'},
- {type:'doma',name:'Doma',rank:'Lua Superior Dois',tier:'upper',hp:1580,speed:50,damage:26,attackRange:116,color:'#8fd7e8'},
- {type:'akaza',name:'Akaza',rank:'Lua Superior Três',tier:'upper',hp:1480,speed:72,damage:28,attackRange:105,color:'#e98bbd'},
- {type:'hantengu',name:'Hantengu',rank:'Lua Superior Quatro',tier:'upper',hp:1360,speed:48,damage:25,attackRange:100,color:'#9b9b70'},
- {type:'gyokko',name:'Gyokko',rank:'Lua Superior Cinco',tier:'upper',hp:1320,speed:46,damage:25,attackRange:104,color:'#70c8cf'},
- {type:'gyutaro',name:'Gyutaro e Daki',rank:'Lua Superior Seis',tier:'upper',hp:1510,speed:67,damage:28,attackRange:108,color:'#a9b66a'}
+ {type:'kokushibo',name:'Kokushibo',rank:'Lua Superior Um',tier:'upper',hp:8200,speed:76,damage:96,attackRange:138,color:'#c34a69'},
+ {type:'doma',name:'Doma',rank:'Lua Superior Dois',tier:'upper',hp:7200,speed:62,damage:86,attackRange:142,color:'#8fd7e8'},
+ {type:'akaza',name:'Akaza',rank:'Lua Superior Três',tier:'upper',hp:6800,speed:88,damage:92,attackRange:132,color:'#e98bbd'},
+ {type:'hantengu',name:'Hantengu',rank:'Lua Superior Quatro',tier:'upper',hp:6400,speed:58,damage:82,attackRange:128,color:'#9b9b70'},
+ {type:'gyokko',name:'Gyokko',rank:'Lua Superior Cinco',tier:'upper',hp:6200,speed:56,damage:82,attackRange:132,color:'#70c8cf'},
+ {type:'gyutaro',name:'Gyutaro e Daki',rank:'Lua Superior Seis',tier:'upper',hp:7000,speed:82,damage:90,attackRange:136,color:'#a9b66a'}
 ]}
 function kokushiboPowerProfile(){
  const avg=(effectiveStat('strength')+effectiveStat('agility')+effectiveStat('endurance')+effectiveStat('control'))/4;
@@ -2324,10 +2324,10 @@ let last=performance.now();function loop(now){if($('accountModal')?.classList.co
   else if(e.aiStyle==='blood'&&d<150){mx=-dx*speed*.8;my=-dy*speed*.8;if(d<52&&e.attackTimer<=0){e.attackTimer=1.35;e.clawAnim=.5;e.windup=.18;}}
   else if(e.aiStyle==='brute'&&d>42){mx=dx*speed*1.22;my=dy*speed*1.22;if(d<135&&e.attackTimer<=0){e.attackTimer=2.0;e.lunge=.42;e.clawAnim=.62;}}
   else if(d>(e.attackRange||44)){mx=dx*speed;my=dy*speed;if(e.aiStyle==='stalker'&&d<180){mx+=(-dy)*e.strafeDir*speed*.22;my+=dx*e.strafeDir*speed*.22;}}
-  else if(e.attackTimer<=0){e.attackTimer=e.isKizuki?1.45:1.25;e.clawAnim=.52;e.windup=.16;}
+  else if(e.attackTimer<=0){e.attackTimer=e.isKizuki?1.08:1.05;e.clawAnim=.52;e.windup=.16;}
   if(e.lunge>0){mx+=dx*speed*1.9;my+=dy*speed*1.9;}
   const nx=e.x+mx*dt,ny=e.y+my*dt;if(!blockedEnemy(nx,e.y))e.x=nx;if(!blockedEnemy(e.x,ny))e.y=ny;
-  if(e.clawAnim>0&&d<=(e.attackRange||48)+16&&(!target.inv||target.inv<=0)&&e.clawAnim>.42){const rawDamage=e.damage||(e.isKizuki?24:9),targetEndurance=target===player?effectiveStat('endurance'):(target.endurance||5),mitigation=Math.min(.32,Math.max(0,targetEndurance-5)*.012+(target===player?Math.max(0,statBonus('endurance'))*.34:0)),damage=Math.max(1,rawDamage*(1-mitigation));if(target===player)applyPlayerDamage(damage,e,e.name+' acertou');else mpSendEnemyHit(target.id,damage,e,e.name+' acertou');}
+  if(e.clawAnim>0&&d<=(e.attackRange||48)+16&&(!target.inv||target.inv<=0)&&e.clawAnim>.42){const rawDamage=e.damage||(e.isKizuki?48:16),targetEndurance=target===player?effectiveStat('endurance'):(target.endurance||5),mitigation=Math.min(.32,Math.max(0,targetEndurance-5)*.012+(target===player?Math.max(0,statBonus('endurance'))*.34:0)),damage=Math.max(1,rawDamage*(1-mitigation));if(target===player)applyPlayerDamage(damage,e,e.name+' acertou');else mpSendEnemyHit(target.id,damage,e,e.name+' acertou');}
  }
  updateBloodArts(dt);
  }
