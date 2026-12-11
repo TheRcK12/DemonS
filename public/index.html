@@ -626,7 +626,7 @@ function canMobileInteract(){
   if(gates.some(g=>dist(player,g)<100))return true;
   if(dist(player,{x:255,y:535})<48||dist(player,{x:465,y:535})<48)return true;
  }else if(area==='house'){
-  if(dist(player,{x:965,y:1050})<125||dist(player,{x:680,y:590})<82||dist(player,{x:965,y:590})<82||dist(player,{x:1250,y:590})<82||dist(player,{x:965,y:790})<62)return true;
+  if(dist(player,{x:965,y:1050})<125||dist(player,{x:350,y:555})<115||dist(player,{x:680,y:590})<82||dist(player,{x:965,y:590})<82||dist(player,{x:1250,y:590})<82||dist(player,{x:965,y:790})<62)return true;
  }else if(area==='cave'){
   if(dist(player,{x:70,y:300})<75)return true;
  }else{
@@ -1029,7 +1029,7 @@ function blocked(x,y){
  if(x<18||y<18||x>activeWorldW()-18||y>activeWorldH()-18)return true;
  if(area==='house'){
   if(x<145||x>1775||y<125||y>1090)return true;
-  const furniture=[{x:285,y:270,w:170,h:65},{x:1450,y:270,w:170,h:65},{x:260,y:890,w:210,h:55},{x:1450,y:890,w:210,h:55}];
+  const furniture=[{x:285,y:270,w:170,h:65},{x:1450,y:270,w:170,h:65},{x:260,y:890,w:210,h:55},{x:1450,y:890,w:210,h:55},{x:260,y:475,w:190,h:105}];
   return furniture.some(o=>x>o.x-12&&x<o.x+o.w+12&&y>o.y-12&&y<o.y+o.h+12);
  }
  if(area==='forest'&&x>250&&x<470&&y>320&&y<420&&!(x>325&&x<395&&y>390))return true;
@@ -1151,6 +1151,7 @@ function interact(){
  if(area==='forest'&&dist(player,{x:360,y:435})<105){enterTrainingHouse();return;}
  if(area==='house'){
   if(dist(player,{x:965,y:1050})<125){leaveTrainingHouse();return;}
+  if(dist(player,{x:350,y:555})<115){sleepAtTrainingBed();return;}
   if(dist(player,{x:965,y:590})<82){
    const maxHp=Number(player.maxHp)||100;
    if(player.hp>=maxHp-0.5){toast('A médica examinou você. Seus ferimentos já estão tratados.');return;}
@@ -1309,6 +1310,22 @@ function leaveTrainingHouse(){
  setAreaLabel();$('weather').textContent='CHUVA LEVE';resetEnemiesForArea();
  $('objective').textContent=hunterName()+' saiu da casa dos instrutores. A trilha e as rotas para outras regiões continuam abertas.';
  log(hunterName()+' saiu da casa dos instrutores e voltou à trilha norte.');toast('De volta a Monte Aokiri');updateUI();
+}
+
+function sleepAtTrainingBed(){
+ if(area!=='house')return;
+ if(mpRoomJoined&&!mpIsHost){toast('Somente o líder da sala pode alterar o relógio compartilhado.');return;}
+ const wasNight=isNightNow();
+ const current=Math.floor(Number(gameMinutesTotal)||0);
+ const dayStart=Math.floor(current/1440)*1440;
+ let target=dayStart+(wasNight?6*60:18*60);
+ if(target<=current)target+=1440;
+ gameMinutesTotal=target;
+ if(wasNight)handleDawn();else handleNightfall();
+ updateClockUI();updateUI();save(false);
+ const targetTime=wasNight?'06:00':'18:00';
+ log(hunterName()+' dormiu no futon e acordou às '+targetTime+'.');
+ toast(wasNight?'Você dormiu até o amanhecer · 06:00':'Você dormiu até o anoitecer · 18:00');
 }
 
 function enterCave(){area='cave';player.x=95;player.y=300;camera.x=0;camera.y=0;enemies=enemies.filter(e=>e.alive&&(e.missionSpawn||e.isKizuki));setAreaLabel();$('weather').textContent='UMIDADE E ESCURIDÃO';resetEnemiesForArea();$('objective').textContent=isNightNow()?'Explore as galerias e tome cuidado: criaturas podem surgir na escuridão. A saída fica a oeste.':'Explore as galerias. Nenhum oni se manifesta durante o dia. A saída fica a oeste.';log(hunterName()+' entrou nas galerias subterrâneas de Monte Aokiri.');toast('Entrada na caverna');}
@@ -2062,6 +2079,17 @@ function drawTrainingHouseInterior(){
  // Tatames centrais, tapetes de treino e suportes de espadas.
  for(let row=0;row<2;row++)for(let col=0;col<4;col++){let x=515+col*225,y=470+row*245;ctx.fillStyle=row?'#9eaa83':'#b0b58b';ctx.fillRect(x,y,205,205);ctx.strokeStyle='#56674d';ctx.lineWidth=5;ctx.strokeRect(x,y,205,205);ctx.strokeStyle='#d8d6a9';ctx.lineWidth=2;ctx.strokeRect(x+9,y+9,187,187)}
  ctx.fillStyle='#59402c';ctx.fillRect(180,640,165,22);ctx.fillRect(1575,640,165,22);for(let i=0;i<4;i++){ctx.fillStyle=['#a9d4e3','#e5d8bb','#5c7a9c','#d6b16c'][i];ctx.fillRect(195+i*36,608,8,32);ctx.fillRect(1590+i*36,608,8,32)}
+ // Futon tradicional para descansar e avançar o relógio do mundo.
+ ctx.save();ctx.fillStyle='#35251d66';ctx.beginPath();ctx.ellipse(355,540,112,61,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#59402c';ctx.fillRect(258,478,194,110);ctx.fillStyle='#8c6746';ctx.fillRect(264,482,182,101);
+ ctx.fillStyle='#e4dcc4';ctx.fillRect(271,488,168,90);ctx.strokeStyle='#9c8767';ctx.lineWidth=3;ctx.strokeRect(271,488,168,90);
+ ctx.fillStyle='#c7d1c8';ctx.fillRect(283,496,42,35);ctx.strokeStyle='#788b83';ctx.lineWidth=2;ctx.strokeRect(283,496,42,35);
+ ctx.fillStyle='#6b8490';ctx.fillRect(330,495,99,78);ctx.strokeStyle='#d2dfd5';ctx.lineWidth=2;ctx.strokeRect(330,495,99,78);
+ for(let k=1;k<4;k++){ctx.beginPath();ctx.moveTo(330+k*24,499);ctx.lineTo(330+k*24,569);ctx.stroke();}
+ ctx.fillStyle='#fff0d0';ctx.textAlign='center';ctx.font='bold 13px Georgia';ctx.fillText('FUTON',355,470);
+ drawMapLabel('E · DORMIR',350,610,{maxWidth:112,fontSize:12,height:22,background:'#e5d5ae',border:'#76563a',color:'#473522'});
+ ctx.restore();
+
  // Saída voltada para a trilha, com placas de madeira.
  ctx.fillStyle='#1b201e';ctx.fillRect(820,1025,295,60);ctx.fillStyle='#b28c5e';ctx.fillRect(820,1018,295,9);ctx.fillStyle='#f5e7c8';ctx.font='bold 17px Georgia';ctx.textAlign='center';ctx.fillText('SAÍDA PARA MONTE AOKIRI',967,1002);
  // O primeiro instrutor muda de acordo com a afinidade sorteada.
