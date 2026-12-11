@@ -800,7 +800,7 @@ function assignOniStyle(e,force=false){
 }
 function fireBloodArt(e){
  if(!e.kekkijutsu)return;const target=(mpRoomJoined&&mpIsHost)?mpNearestCombatTarget(e):player,dx=target.x-e.x,dy=target.y-e.y,d=Math.hypot(dx,dy)||1;
- bloodArts.push({x:e.x,y:e.y-15,vx:dx/d*255,vy:dy/d*255,life:2.2,kind:e.kekkijutsu,damage:e.isKizuki?(e.tier==='upper'?68:42):22,seed:Math.random()*8,sourceName:e.name,sourceType:e.type||'',sourceTier:e.tier||'',sourceIsKizuki:!!e.isKizuki});
+ bloodArts.push({x:e.x,y:e.y-15,vx:dx/d*255,vy:dy/d*255,life:2.2,kind:e.kekkijutsu,damage:e.isKizuki?Math.round((e.damage||30)*.72):22,seed:Math.random()*8,sourceName:e.name,sourceType:e.type||'',sourceTier:e.tier||'',sourceIsKizuki:!!e.isKizuki});
  e.bloodCooldown=3.8+Math.random()*1.8;e.bloodCharge=0;log(e.name+' lançou '+e.kekkijutsu+'.');
 }
 function openUpperMoonDefeatOffer(){
@@ -909,20 +909,20 @@ function updateMissionEventRuntime(dt){
 }
 
 function kizukiRoster(){return [
- {type:'enmu',name:'Enmu',rank:'Lua Inferior Um',tier:'lower',hp:2050,speed:59,damage:43,attackRange:98,color:'#a9b9e8'},
- {type:'rokuro',name:'Rokuro',rank:'Lua Inferior Dois',tier:'lower',hp:1900,speed:56,damage:40,attackRange:94,color:'#b5c0cf'},
- {type:'wakuraba',name:'Wakuraba',rank:'Lua Inferior Três',tier:'lower',hp:1850,speed:76,damage:45,attackRange:98,color:'#c65d68'},
- {type:'mukago',name:'Mukago',rank:'Lua Inferior Quatro',tier:'lower',hp:1800,speed:57,damage:40,attackRange:94,color:'#d7a8ad'},
- {type:'rui',name:'Rui',rank:'Lua Inferior Cinco',tier:'lower',hp:2600,speed:68,damage:52,attackRange:116,color:'#e6d8e4'},
- {type:'kamanue',name:'Kamanue',rank:'Lua Inferior Seis',tier:'lower',hp:1700,speed:65,damage:38,attackRange:92,color:'#d5a875'}
+ {type:'enmu',name:'Enmu',rank:'Lua Inferior Um',tier:'lower',hp:2600,speed:62,damage:56,attackRange:104,color:'#a9b9e8'},
+ {type:'rokuro',name:'Rokuro',rank:'Lua Inferior Dois',tier:'lower',hp:2300,speed:59,damage:50,attackRange:100,color:'#b5c0cf'},
+ {type:'wakuraba',name:'Wakuraba',rank:'Lua Inferior Três',tier:'lower',hp:2100,speed:76,damage:46,attackRange:98,color:'#c65d68'},
+ {type:'mukago',name:'Mukago',rank:'Lua Inferior Quatro',tier:'lower',hp:1900,speed:58,damage:43,attackRange:96,color:'#d7a8ad'},
+ {type:'rui',name:'Rui',rank:'Lua Inferior Cinco',tier:'lower',hp:1750,speed:68,damage:40,attackRange:110,color:'#e6d8e4'},
+ {type:'kamanue',name:'Kamanue',rank:'Lua Inferior Seis',tier:'lower',hp:1550,speed:65,damage:36,attackRange:92,color:'#d5a875'}
 ]}
 function upperMoonRoster(){return [
- {type:'kokushibo',name:'Kokushibo',rank:'Lua Superior Um',tier:'upper',hp:8200,speed:76,damage:96,attackRange:138,color:'#c34a69'},
- {type:'doma',name:'Doma',rank:'Lua Superior Dois',tier:'upper',hp:7200,speed:62,damage:86,attackRange:142,color:'#8fd7e8'},
- {type:'akaza',name:'Akaza',rank:'Lua Superior Três',tier:'upper',hp:6800,speed:88,damage:92,attackRange:132,color:'#e98bbd'},
- {type:'hantengu',name:'Hantengu',rank:'Lua Superior Quatro',tier:'upper',hp:6400,speed:58,damage:82,attackRange:128,color:'#9b9b70'},
- {type:'gyokko',name:'Gyokko',rank:'Lua Superior Cinco',tier:'upper',hp:6200,speed:56,damage:82,attackRange:132,color:'#70c8cf'},
- {type:'gyutaro',name:'Gyutaro e Daki',rank:'Lua Superior Seis',tier:'upper',hp:7000,speed:82,damage:90,attackRange:136,color:'#a9b66a'}
+ {type:'kokushibo',name:'Kokushibo',rank:'Lua Superior Um',tier:'upper',hp:9000,speed:80,damage:112,attackRange:148,color:'#c34a69'},
+ {type:'doma',name:'Doma',rank:'Lua Superior Dois',tier:'upper',hp:7800,speed:66,damage:100,attackRange:150,color:'#8fd7e8'},
+ {type:'akaza',name:'Akaza',rank:'Lua Superior Três',tier:'upper',hp:7000,speed:90,damage:94,attackRange:140,color:'#e98bbd'},
+ {type:'hantengu',name:'Hantengu',rank:'Lua Superior Quatro',tier:'upper',hp:6200,speed:62,damage:84,attackRange:138,color:'#9b9b70'},
+ {type:'gyokko',name:'Gyokko',rank:'Lua Superior Cinco',tier:'upper',hp:5500,speed:60,damage:76,attackRange:132,color:'#70c8cf'},
+ {type:'gyutaro',name:'Gyutaro e Daki',rank:'Lua Superior Seis',tier:'upper',hp:4900,speed:72,damage:70,attackRange:126,color:'#a9b66a'}
 ]}
 function kokushiboPowerProfile(){
  const avg=(effectiveStat('strength')+effectiveStat('agility')+effectiveStat('endurance')+effectiveStat('control'))/4;
